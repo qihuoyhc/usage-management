@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% from "_model_donut.html" import model_donut %}
+{% macro dashboard_change(change) -%}<b class="change-badge change-{{ change.state }}">{% if change.state == 'new' %}新增{% elif change.percent is none %}—{% else %}{{ "%+.1f"|format(change.percent) }}%{% endif %}</b>{%- endmacro %}
+{% block title %}用量概览 · CLIProxyAPI{% endblock %}
+{% block content %}
+  <div class="page-head page-header">
+    <div><span class="eyebrow">数据中心</span><h1>用量概览</h1><p class="page-subtitle">快速判断今日使用、异常与采集状态，再进入详细分析。</p></div>
+    <button class="button button-secondary" type="button" data-page-refresh><span aria-hidden="true">↻</span>刷新数据</button>
+  </div>
+
+  <section class="metric-grid metric-grid-five" aria-label="核心指标">
+    <article class="metric-card"><span class="metric-label">今日请求</span><strong>{{ today_requests|token_number }}</strong><small class="dashboard-comparison"><span>较昨日</span>{{ dashboard_change(dashboard_changes.today_requests) }}</small></article>
+    <article class="metric-card"><span class="metric-label">今日 Token</span><strong>{{ today_tokens|token_number }}</strong><small class="dashboard-comparison"><span class="token-price-meta">{{ today_cost_usd|usd }}</span><span>较昨日</span>{{ dashboard_change(dashboard_changes.today_tokens) }}</small></article>
+    <article class="metric-card"><span class="metric-label">本周 Token</span><strong>{{ summary.current_week_tokens|token_number }}</strong><small class="dashboard-comparison"><span class="token-price-meta">{{ week_cost_usd|usd }}</span><span>较上周</span>{{ dashboard_change(dashboard_changes.week_tokens) }}</small></article>
+    <a class="metric-card metric-card-link {{ 'metric-alert' if today_anomaly_count else '' }}" href="/analysis?start={{ chart_end.isoformat() }}&end={{ chart_end.isoformat() }}#anomalies" aria-label="查看今日异常信息"><span class="metric-label">今日异常</span><strong>{{ today_anomaly_count|token_number }}</strong>{% if today_anomaly %}<small class="metric-anomaly-detail" title="{{ today_anomaly.display_name or today_anomaly.masked_key }} · {{ today_anomaly.model }} · {{ today_anomaly.reason }}">{{ today_anomaly.display_name or today_anomaly.masked_key }} · {{ today_anomaly.model }} · {{ today_anomaly.reason }}{% if today_anomaly_count > 1 %} 等 {{ today_anomaly_count }} 处{% endif %}</small>{% else %}<small>暂未发现异常 · 点击查看</small>{% endif %}</a>
+    <a class="metric-card metric-card-link {{ 'metric-alert' if today_error_count else '' }}" href="/error-logs" aria-label="查看实例 2 今日错误日志"><span class="metric-label">今日错误</span><strong>{{ today_error_count|token_number }}</strong><small>实例 2 API 错误日志</small></a>
+  </section>
+
+  <section class="status-strip" aria-label="辅助状态">
+    <div><span>本月请求</span><strong>{{ summary.current_month_requests|token_number }}</strong><small class="dashboard-comparison"><span>较上月</span>{{ dashboard_change(dashboard_changes.month_requests) }}</small></div>
+    <div><span>本月 Token</span><strong>{{ summary.current_month_tokens|token_number }}</strong><small class="dashboard-comparison"><span class="token-price-meta">{{ summary.current_month_cost_usd|usd }}</span><span>较上月</span>{{ dashboard_change(dashboard_changes.month_tokens) }}</small></div>
+    <div><span>本月单次均值</span><strong>{{ month_average_tokens|token_number }}</strong><small class="dashboard-comparison"><span>较上月</span>{{ dashboard_change(dashboard_changes.month_average) }}</small></div>
+    <div><span>累计 Token</span><strong>{{ summary.historical_total_tokens|token_number }}</strong><small class="token-price-meta">{{ summary.historical_cost_usd|usd }}</small></div>
+    <div><span>今日活跃用户</span><strong>{{ active_today|token_number }}</strong></div>
+    <div class="collector-state"><span>数据采集</span><strong class="status status-{{ consumer.status }}" data-consumer-status="{{ consumer.status }}"><i aria-hidden="true"></i>{{ consumer.status }}</strong></div>
+  </section>
+
+  <section class="dashboard-split admin-analysis-grid">
+    <article class="panel chart-card trend-panel">
+      <div class="section-head">
+        <div><span class="eyebrow">主要分析</span><h2>最近 30 天用户趋势</h2><p class="muted">每个用户一条折线，可通过图例显示或隐藏</p></div>
+        <div class="chart-head-actions">
+          <div class="chart-total-summary" data-chart-total-summary title="最近 30 天全部用户总量走势">
+            <span class="chart-total-copy"><span>30 天总量</span><strong data-chart-total-value>—</strong><small data-chart-total-date>今日 · 全部用户</small></span>
+            <svg class="chart-total-sparkline" data-chart-total-trend viewBox="0 0 180 48" role="img" aria-label="最近 30 天每日总 Token 趋势"></svg>
+          </div>
+          <select data-multi-chart-metric aria-label="趋势指标"><option value="tokens">Token</option><option value="requests">请求数</option><option value="cost">估算费用</option></select>
+        </div>
+      </div>
+      <div class="chart-shell admin-chart" data-multi-usage-chart data-start="{{ chart_start.isoformat() }}" data-end="{{ chart_end.isoformat() }}">
+        <svg class="usage-chart" viewBox="0 0 760 320" role="img" aria-label="最近三十日各用户用量趋势图"></svg>
+        <div class="chart-tooltip" data-chart-tooltip hidden></div>
+        <p class="chart-status muted" aria-live="polite">正在加载趋势数据...</p>
+        <div class="chart-legend" aria-label="趋势图例">
+          <div class="chart-user-legend" data-chart-legend aria-label="选择要显示的用户"></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="panel ranking-panel">
+      <div class="section-head"><div><span class="eyebrow">本月排行</span><h2>用户使用排名</h2><p class="muted">按 Token 从高到低</p></div><span class="badge info">{{ summary.active_keys|token_number }} 个活跃 Key</span></div>
+      {% if ranking_rows %}
+        <ol class="ranking ranking-cards">
+          {% for row in ranking_rows %}
+            <li>
+              <a class="ranking-card" href="/keys/{{ row.key.id }}" title="查看 {{ row.key.display_name or row.key.masked_key }} 的用量详情">
+                <span class="rank-index">{{ loop.index }}</span>
+                <span class="ranking-identity"><strong>{{ row.key.display_name or row.key.masked_key }}</strong><small>{{ row.key.masked_key }} · 平均 {{ row.key.current_month_average_tokens|token_number }} Token / 次</small></span>
+                <span class="ranking-share"><span class="ranking-track"><i style="--ranking-share: {{ row.month_percent_tenths / 10 }}%"></i></span><small>本月占比 {{ "%.1f"|format(row.month_percent_tenths / 10) }}%</small></span>
+                <span class="ranking-value"><strong>{{ row.key.current_month_tokens|token_number }}</strong><em>{{ row.key.current_month_cost_usd|usd }}</em></span>
+              </a>
+            </li>
+          {% endfor %}
+        </ol>
+      {% else %}<div class="empty-state"><span class="empty-icon">◇</span><strong>尚未发现 API Key</strong><p>采集到用量后会显示排名。</p></div>{% endif %}
+    </article>
+  </section>
+
+  <section class="dashboard-split dashboard-secondary-grid">
+    <article class="panel model-summary-panel">
+      <div class="section-head"><div><span class="eyebrow">模型分布</span><h2>常用模型</h2><p class="muted">最近 30 天 Token 占比</p></div><a class="text-link" href="/analysis">模型分析</a></div>
+      {{ model_donut(model_rows, '30 天 Token') }}
+    </article>
+
+    <article class="panel anomaly-panel">
+      <div class="section-head"><div><span class="eyebrow">风险观察</span><h2>异常摘要</h2><p class="muted">大请求与短时突增</p></div><a class="text-link" href="/analysis">异常历史</a></div>
+      <div class="anomaly-list">
+        {% for row in anomaly_page.items %}
+          <a href="/keys/{{ row.api_key_id }}" class="anomaly-item"><span class="anomaly-mark" aria-hidden="true">!</span><span><strong>{{ row.display_name or row.masked_key }}</strong><small>{{ row.model }} · {{ row.reason }}</small></span><b>{{ row.total_tokens|token_number }}</b></a>
+        {% else %}<div class="empty-state compact success-state"><span class="empty-icon">✓</span><strong>当前范围无异常</strong><p>暂未发现大请求或短时突增。</p></div>{% endfor %}
+      </div>
+    </article>
+  </section>
+
+  <section class="panel table-panel">
+    <div class="section-head"><div><span class="eyebrow">用户明细</span><h2>用户用量</h2><p class="muted">本周从周一开始；费用已包含单次输入超过 272K 的长上下文加价</p></div></div>
+    <div class="table-wrap data-table-wrap">
+      <table class="data-table">
+        <thead><tr><th class="sticky-left">排名</th><th class="sticky-left second-sticky">用户名</th><th>API Key</th><th class="numeric">今日</th><th class="numeric">本周</th><th class="numeric">本月</th><th class="numeric">本月费用</th><th class="numeric">本月占比</th><th class="numeric">历史累计</th></tr></thead>
+        <tbody>
+          {% for row in key_usage_rows %}
+            <tr class="clickable-row" data-row-href="/keys/{{ row.key.id }}" tabindex="0"><td class="sticky-left"><strong>#{{ loop.index }}</strong></td><td class="sticky-left second-sticky"><a href="/keys/{{ row.key.id }}">{{ row.key.display_name or '未绑定' }}</a></td><td><code>{{ row.key.masked_key }}</code></td><td class="numeric">{{ row.key.today_tokens|token_number }}</td><td class="numeric">{{ row.key.current_week_tokens|token_number }}</td><td class="numeric"><strong>{{ row.key.current_month_tokens|token_number }}</strong></td><td class="numeric">{{ row.key.current_month_cost_usd|usd }}</td><td class="numeric">{{ "%.1f"|format(row.month_percent_tenths / 10) }}%</td><td class="numeric">{{ row.key.total_tokens|token_number }}</td></tr>
+          {% else %}<tr><td colspan="9" class="empty">暂无用户用量数据</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel model-preference-panel">
+    <div class="section-head"><div><span class="eyebrow">模型偏好</span><h2>账号模型构成</h2><p class="muted">最近 30 天 · 按 Token 占比展示每个账号的主要模型</p></div><span class="badge">Top 4 模型</span></div>
+    <div class="user-model-preference-list">
+      {% for row in key_model_usage %}
+        <article class="user-model-preference-row">
+          <div class="user-model-identity">
+            <span class="user-model-rank">{{ loop.index }}</span>
+            <span><a href="/keys/{{ row.api_key_id }}">{{ row.display_name or row.masked_key }}</a><small>{{ row.masked_key }}</small></span>
+          </div>
+          <div class="user-model-total"><strong>{{ row.total_tokens|token_number }}</strong><small>{{ row.estimated_cost_usd|usd }} · 30 天估算</small></div>
+          <div class="model-mix">
+            <div class="model-mix-track" aria-label="{{ row.display_name or row.masked_key }} 模型 Token 比例">
+              {% for model in row.models %}<i class="model-mix-segment model-mix-color-{{ loop.index0 }}" style="--model-share: {{ '%.4f'|format(model.percent) }}%" title="{{ model.model }} {{ '%.1f'|format(model.percent) }}%"></i>{% endfor %}
+            </div>
+            <div class="model-mix-legend">
+              {% for model in row.models %}
+                <span class="model-mix-item"><i class="model-mix-color-{{ loop.index0 }}" aria-hidden="true"></i><b title="{{ model.model }}">{{ model.model }}</b><em>{{ "%.1f"|format(model.percent) }}%</em><small>{{ model.total_tokens|token_number }}</small></span>
+              {% endfor %}
+            </div>
+          </div>
+        </article>
+      {% else %}
+        <div class="empty-state compact"><span class="empty-icon">◇</span><strong>暂无模型偏好数据</strong><p>最近 30 天还没有可用于分析的模型用量。</p></div>
+      {% endfor %}
+    </div>
+  </section>
+{% endblock %}

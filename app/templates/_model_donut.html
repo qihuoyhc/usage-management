@@ -1,0 +1,30 @@
+{% macro model_donut(rows, total_label='总 Token', show_all=false) %}
+  {% if rows %}
+    {% set palette = ['#2563eb', '#f97316', '#16a34a', '#7c3aed', '#dc2626', '#0891b2', '#ca8a04', '#db2777', '#4f46e5', '#0f766e', '#c2410c', '#64748b'] %}
+    {% set visible_rows = rows if show_all else rows[:5] %}
+    {% set chart = namespace(offset=0) %}
+    {% set total_tokens = rows|sum(attribute='total_tokens') %}
+    <div class="model-donut-layout">
+      <div class="model-donut-chart" role="img" aria-label="模型 Token 使用比例">
+        <svg viewBox="0 0 42 42" aria-hidden="true">
+          <circle class="model-donut-base" cx="21" cy="21" r="15.9155"></circle>
+          {% for row in visible_rows %}
+            {% set color = palette[loop.index0 % (palette|length)] %}
+            <circle class="model-donut-segment" cx="21" cy="21" r="15.9155" pathLength="100" stroke="{{ color }}" stroke-dasharray="{{ [row.percent, 100]|min }} {{ [100 - row.percent, 0]|max }}" stroke-dashoffset="-{{ chart.offset }}"><title>{{ row.model }}：{{ "%.1f"|format(row.percent) }}%</title></circle>
+            {% set chart.offset = chart.offset + row.percent %}
+          {% endfor %}
+        </svg>
+        <span class="model-donut-center"><strong class="model-donut-total" title="完整数值：{{ total_tokens }} Token">{% if total_tokens >= 1000000 and total_tokens < 100000000 %}{{ "%.2f"|format(total_tokens / 1000000) }} <small class="number-unit unit-million">百万</small>{% else %}{{ total_tokens|token_number }}{% endif %}</strong><small>{{ total_label }}</small></span>
+      </div>
+      <div class="model-donut-legend{% if show_all %} model-donut-legend-full{% endif %}">
+        {% for row in visible_rows %}
+          {% set color = palette[loop.index0 % (palette|length)] %}
+          <div><i style="--segment-color: {{ color }}"></i><span><strong title="{{ row.model }}">{{ row.model }}</strong><small>{{ row.total_tokens|token_number }}</small></span><b>{{ "%.1f"|format(row.percent) }}%</b></div>
+        {% endfor %}
+        {% if not show_all and rows|length > 5 %}<p class="muted">其余 {{ rows|length - 5 }} 个模型占 {{ "%.1f"|format([100 - chart.offset, 0]|max) }}%</p>{% endif %}
+      </div>
+    </div>
+  {% else %}
+    <div class="empty-state compact"><span class="empty-icon">◇</span><strong>暂无模型数据</strong><p>有调用记录后会显示模型占比。</p></div>
+  {% endif %}
+{% endmacro %}

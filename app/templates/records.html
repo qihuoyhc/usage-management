@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}请求记录 · CLIProxyAPI{% endblock %}
+{% block content %}
+  <div class="page-head page-header"><div><span class="eyebrow">{{ '访问管理' if admin_view else '个人控制台' }}</span><h1>{{ '请求记录' if admin_view else '我的请求' }}</h1><p class="page-subtitle">筛选调用明细，点击任意行查看经过敏感字段脱敏的原始 JSON。原始请求明细保留最近 7 天，汇总统计长期保留。</p></div></div>
+
+  <form class="filter-bar records-filter" method="get">
+    <input type="hidden" name="page" value="1">
+    {% if admin_view %}<label class="filter-field"><span>用户</span><select name="api_key_id"><option value="">全部用户</option>{% for key in keys %}<option value="{{ key.id }}" {% if api_key_id == key.id %}selected{% endif %}>{{ key.display_name or key.masked_key }}</option>{% endfor %}</select></label>{% endif %}
+    <label class="filter-field"><span>请求账号</span><input name="account" value="{{ account }}" placeholder="来源或账号索引"></label>
+    <label class="filter-field"><span>模型</span><input name="model" value="{{ model }}" placeholder="例如 gpt-5"></label>
+    <label class="filter-field"><span>开始时间</span><input type="datetime-local" step="1" name="start" value="{{ start_input }}"></label>
+    <label class="filter-field"><span>结束时间</span><input type="datetime-local" step="1" name="end" value="{{ end_input }}"></label>
+    <div class="filter-actions"><button class="button button-primary" type="submit">查询</button><a class="button button-secondary" href="/records">重置</a></div>
+  </form>
+
+  <section class="panel table-panel flush-panel">
+    <div class="table-toolbar">
+      <div><strong>请求明细</strong><span>共 {{ record_page.total|token_number }} 条</span></div>
+      <label class="page-size-control">每页<select name="page_size" form="records-page-size-form" onchange="this.form.submit()">{% for option in page_size_options %}<option value="{{ option }}" {% if page_size == option %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
+      <form id="records-page-size-form" method="get"><input type="hidden" name="page" value="1">{% if admin_view %}<input type="hidden" name="api_key_id" value="{{ api_key_id or '' }}">{% endif %}<input type="hidden" name="account" value="{{ account }}"><input type="hidden" name="model" value="{{ model }}"><input type="hidden" name="start" value="{{ start_input }}"><input type="hidden" name="end" value="{{ end_input }}"></form>
+    </div>
+    <div class="table-wrap data-table-wrap">
+      <table class="data-table records-table admin-records-table">
+        <colgroup>
+          <col class="record-col-time"><col class="record-col-key"><col class="record-col-account"><col class="record-col-quota"><col class="record-col-model"><col class="record-col-number"><col class="record-col-number"><col class="record-col-ratio"><col class="record-col-number"><col class="record-col-number"><col class="record-col-cost"><col class="record-col-request"><col class="record-col-action">
+        </colgroup>
+        <thead><tr><th class="sticky-left">时间</th><th class="sticky-left second-sticky">API Key</th><th>请求账号</th><th>账号额度</th><th>模型</th><th class="numeric">输入 Token</th><th class="numeric">缓存输入</th><th class="numeric">缓存命中比例</th><th class="numeric">输出 Token</th><th class="numeric">总 Token</th><th class="numeric">估算费用</th><th>请求标识</th><th class="sticky-action">操作</th></tr></thead>
+        <tbody>
+          {% for record in record_page.items %}
+            <tr class="clickable-row" data-open-record="{{ record.id }}" tabindex="0">
+              <td class="sticky-left nowrap">{{ record.occurred_at.astimezone(timezone).strftime('%Y-%m-%d %H:%M:%S') }}</td>
+              <td class="sticky-left second-sticky">{% if admin_view %}<a href="/keys/{{ record.api_key_id }}"><code>{{ record.masked_key }}</code></a>{% else %}<code>{{ record.masked_key }}</code>{% endif %}</td>
+              <td class="record-account-cell">
+                {% if record.auth_index is not none %}
+                  {% set full_account = (record.account_source or '未知来源') ~ ' #' ~ record.auth_index %}
+                  {% set short_auth_index = record.auth_index[:8] ~ '…' ~ record.auth_index[-4:] if record.auth_index|length > 14 else record.auth_index %}
+                  <span class="record-account-display" title="{{ full_account }}"><strong>{{ record.account_source or '未知来源' }}</strong><small>索引 {{ short_auth_index }}</small></span>
+                {% else %}<span class="muted">—</span>{% endif %}
+              </td><td>{% if record.primary_used_percent is not none %}<div class="inline-quota"><span>已用 {{ "%.1f"|format(record.primary_used_percent) }}%</span><i><b style="width: {{ [record.primary_used_percent, 100]|min }}%"></b></i></div>{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td><span class="truncate" title="{{ record.model or '-' }}">{{ record.model or '-' }}</span></td><td class="numeric">{{ record.input_tokens|token_number }}</td><td class="numeric">{{ record.cached_input_tokens|token_number }}</td><td class="numeric cache-ratio-value">{{ record.cached_input_tokens|cache_percent(record.input_tokens) }}</td><td class="numeric">{{ record.output_tokens|token_number }}</td><td class="numeric"><strong>{{ record.total_tokens|token_number }}</strong></td><td class="numeric">{{ record.estimated_cost_usd|usd }}</td><td><code class="truncate" title="{{ record.request_id or '-' }}">{{ record.request_id or '-' }}</code></td>
+              <td class="sticky-action"><div class="dropdown"><button class="icon-button more-button" type="button" data-dropdown-toggle aria-label="更多操作" title="更多操作">•••</button><div class="dropdown-menu" hidden><button type="button" data-record-id="{{ record.id }}">查看 JSON</button>{% if record.request_id %}<button type="button" data-copy-value="{{ record.request_id }}">复制请求标识</button>{% endif %}{% if admin_view %}<button class="danger-text" type="button" data-delete-record="{{ record.id }}">删除记录</button>{% endif %}</div></div></td>
+            </tr>
+          {% else %}<tr><td colspan="13"><div class="empty-state"><span class="empty-icon">⌕</span><strong>没有符合条件的请求记录</strong><p>调整用户、请求账号、模型或日期范围后重试。</p></div></td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="pagination" data-total-pages="{{ total_pages }}">
+    {% set prev_page = record_page.page - 1 %}{% set next_page = record_page.page + 1 %}
+    <span class="muted">共 {{ record_page.total|token_number }} 条，第 {{ record_page.page }} / {{ total_pages }} 页</span>
+    {% if record_page.page > 1 %}<a href="?api_key_id={{ api_key_id or '' }}&account={{ account }}&model={{ model }}&start={{ start.isoformat() if start else '' }}&end={{ end.isoformat() if end else '' }}&page_size={{ page_size }}&page={{ prev_page }}">上一页</a>{% endif %}
+    {% if record_page.page < total_pages %}<a href="?api_key_id={{ api_key_id or '' }}&account={{ account }}&model={{ model }}&start={{ start.isoformat() if start else '' }}&end={{ end.isoformat() if end else '' }}&page_size={{ page_size }}&page={{ next_page }}">下一页</a>{% endif %}
+  </div>
+{% endblock %}

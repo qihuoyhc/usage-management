@@ -1,0 +1,39 @@
+name: cliproxy-usage-manager
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cliproxy-usage-manager:local
+    container_name: cliproxy-usage-manager
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      CLIPROXY_HOST: ${CLIPROXY_HOST:-host.docker.internal}
+      CLIPROXY_PORT: ${CLIPROXY_PORT:-8317}
+      CLIPROXY_MANAGEMENT_KEY: ${CLIPROXY_MANAGEMENT_KEY:?请在 .env 中设置 CLIPROXY_MANAGEMENT_KEY}
+      CLIPROXY_MANAGEMENT_BASE_URL: ${CLIPROXY_MANAGEMENT_BASE_URL:-http://host.docker.internal:8317}
+      CLIPROXY_QUEUE: ${CLIPROXY_QUEUE:-queue}
+      DATABASE_URL: sqlite:////data/usage.db
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Shanghai}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请在 .env 中设置 ADMIN_PASSWORD}
+      SESSION_SECRET: ${SESSION_SECRET:?请在 .env 中设置 SESSION_SECRET}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      CONSUMER_ENABLED: ${CONSUMER_ENABLED:-true}
+      CONSUMER_IDLE_SECONDS: ${CONSUMER_IDLE_SECONDS:-0.5}
+      ACCOUNT_HEALTH_AUTO_CHECK_ENABLED: ${ACCOUNT_HEALTH_AUTO_CHECK_ENABLED:-false}
+      ACCOUNT_HEALTH_INTERVAL_SECONDS: ${ACCOUNT_HEALTH_INTERVAL_SECONDS:-300}
+      ACCOUNT_HEALTH_TIMEOUT_SECONDS: ${ACCOUNT_HEALTH_TIMEOUT_SECONDS:-30}
+      PORT: ${PORT:-9000}
+    ports:
+      - "${WEB_PORT:-9000}:${PORT:-9000}"
+    volumes:
+      - cliproxy-usage-data:/data
+
+volumes:
+  cliproxy-usage-data:
+    name: cliproxy-usage-data
+

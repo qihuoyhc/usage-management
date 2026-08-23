@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}CLIProxyAPI 用量管理{% endblock %}</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+  <script src="{{ url_for('static', path='app.js') }}" defer></script>
+</head>
+{% set page_label = '用量概览' if current_path == '/' else ('对话输入统计' if current_path == '/conversation-inputs' else ('Key 管理' if current_path.startswith('/keys') else ('账号健康' if current_path == '/accounts' else ('请求记录' if current_path == '/records' else ('模型分析' if current_path == '/analysis' else ('统计报表' if current_path == '/reports' else ('模型价格' if current_path == '/pricing' else ('错误日志' if current_path == '/error-logs' else '控制台')))))))) %}
+<body class="app-page {{ 'admin-shell' if admin_view else 'user-shell' }}">
+  <div class="app-shell" data-app-shell>
+    <aside class="sidebar" aria-label="主导航" data-sidebar>
+      <div class="sidebar-brand">
+        <a href="/" class="brand-mark" aria-label="CLIProxyAPI 用量管理首页">CP</a>
+        <a href="/" class="brand-copy"><strong>CLIProxyAPI</strong><span>Usage Manager</span></a>
+        <button class="icon-button sidebar-collapse" type="button" data-sidebar-collapse aria-label="折叠侧栏" title="折叠侧栏">‹</button>
+      </div>
+
+      <nav class="sidebar-nav">
+        {% if admin_view %}
+          <div class="nav-group">
+            <span class="nav-group-label">数据中心</span>
+            <a href="/" data-icon="overview" {% if current_path == '/' %}aria-current="page"{% endif %}><i aria-hidden="true"></i><span>用量概览</span></a>
+            <a href="/analysis" data-icon="analysis" {% if current_path == '/analysis' %}aria-current="page"{% endif %}><i aria-hidden="true"></i><span>模型分析</span></a>
+            <a href="/reports" data-icon="reports" {% if current_path == '/reports' %}aria-current="page"{% endif %}><i aria-hidden="true"></i><span>统计报表</span></a>
+          </div>
+          <div class="nav-group">
+            <span class="nav-group-label">访问管理</span>
+            <a href="/keys" data-icon="keys" {% if current_path.startswith('/keys') %}aria-current="page"{% endif %}><i aria-hidden="true"></i><span>Key 管理</span></a>
+            <a href="/records" data-icon="records" {% if current_path == '/records' %}aria-current="page"{% endif %}><i aria-hidden="true"></i><span>请求记录</span></a>
+          </div>
+          <div class="nav-group">
+            <span class="nav-group-label">资源管理</span>
+            <a href="/accounts" data-icon="health" {% if current_path == '/accounts' %}aria-current="page"{% endif %}><i aria-hidden="true"></i><span>账号健康</span></a>
+            <a href="/pricing" data-icon="pricing" {% if current_path == '/pricing' %}aria-current="page"{% endif %}><i aria-hidden="true"></i><span>模型价格</span></a>
+            <a href="/error-logs" data-icon="error-logs" {% if current_path == '/error-logs' %}aria-current="page"{% endif %}><i aria-hidden="true"></i><span>错误日志</span></a>
+          </div>
+        {% else %}
+          <div class="nav-group user-nav-group">
+            <span class="nav-group-label">个人控制台</span>
+            <a href="/" data-icon="overview" {% if current_path == '/' %}aria-current="page"{% endif %}><i aria-hidden="true"></i><span>使用概览</span></a>
+            <a href="/records" data-icon="records" {% if current_path == '/records' %}aria-current="page"{% endif %}><i aria-hidden="true"></i><span>请求记录</span></a>
+            <a href="/analysis" data-icon="analysis" {% if current_path == '/analysis' %}aria-current="page"{% endif %}><i aria-hidden="true"></i><span>用量分析</span></a>
+            <a href="/reports" data-icon="reports" {% if current_path == '/reports' %}aria-current="page"{% endif %}><i aria-hidden="true"></i><span>我的报表</span></a>
+            <a href="/pricing" data-icon="pricing" {% if current_path == '/pricing' %}aria-current="page"{% endif %}><i aria-hidden="true"></i><span>模型价格</span></a>
+          </div>
+        {% endif %}
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-user">
+          <span class="user-avatar">{{ '管' if admin_view else '用' }}</span>
+          <span class="sidebar-user-copy"><strong>{{ '系统管理员' if admin_view else 'API Key 用户' }}</strong><small>{{ '全局管理权限' if admin_view else '个人数据视图' }}</small></span>
+        </div>
+        <form action="/logout" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="sidebar-logout"><i aria-hidden="true"></i><span>退出登录</span></button>
+        </form>
+      </div>
+    </aside>
+
+    <button class="sidebar-scrim" type="button" data-sidebar-scrim aria-label="关闭导航"></button>
+
+    <div class="app-main">
+      <header class="top-header">
+        <div class="top-header-context">
+          <button class="icon-button mobile-nav-button" type="button" data-sidebar-open aria-label="打开导航" title="打开导航">☰</button>
+          <div class="breadcrumb"><span>{{ '管理控制台' if admin_view else '个人控制台' }}</span><b>/</b><strong>{{ page_label }}</strong></div>
+        </div>
+        <div class="top-header-actions">
+          <span class="last-updated"><i aria-hidden="true"></i>更新于 {{ page_updated_at.strftime('%H:%M:%S') }}</span>
+          <button class="icon-button" type="button" data-page-refresh aria-label="刷新当前页面" title="刷新当前页面">↻</button>
+          <span class="header-avatar" title="{{ '系统管理员' if admin_view else 'API Key 用户' }}">{{ 'A' if admin_view else 'K' }}</span>
+        </div>
+      </header>
+
+      <main class="content-container">{% block content %}{% endblock %}</main>
+    </div>
+  </div>
+
+  <dialog id="record-dialog" class="drawer drawer-wide" aria-labelledby="record-dialog-title">
+    <div class="drawer-layout">
+      <div class="drawer-head">
+        <div><span class="eyebrow">请求详情</span><h2 id="record-dialog-title">原始 JSON</h2></div>
+        <button class="icon-button" type="button" data-close-dialog aria-label="关闭请求详情" title="关闭">×</button>
+      </div>
+      <div class="drawer-toolbar">
+        <label class="json-search"><span class="sr-only">搜索 JSON</span><input type="search" placeholder="搜索字段或值" data-json-search></label>
+        <button class="button button-secondary button-small" type="button" data-json-wrap aria-pressed="true">自动换行</button>
+        <button class="button button-secondary button-small" type="button" data-copy-json>复制 JSON</button>
+      </div>
+      <div class="drawer-body"><pre id="record-json" class="json-view json-wrap"></pre></div>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="dialog confirm-dialog" aria-labelledby="confirm-title">
+    <form method="dialog" class="dialog-layout">
+      <div class="dialog-icon danger" aria-hidden="true">!</div>
+      <div><h2 id="confirm-title">确认操作</h2><p id="confirm-message">此操作不可恢复。</p></div>
+      <div class="dialog-actions">
+        <button class="button button-secondary" value="cancel">取消</button>
+        <button class="button button-danger" value="confirm" data-confirm-submit>确认删除</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast-region" aria-live="polite" aria-atomic="true" data-toast-region></div>
+</body>
+</html>

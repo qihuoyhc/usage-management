@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+
+{% block title %}对话输入统计 · CLIProxyAPI{% endblock %}
+
+{% block content %}
+<section class="page-header input-audit-header">
+  <div>
+    <span class="eyebrow">实例2 · 管理员专用</span>
+    <h1>对话输入统计</h1>
+    <p>只展示用户在对话框中提交的文本；自动排除工具续接和系统上下文，同一用户的相同内容只展示一次。</p>
+  </div>
+</section>
+
+<section class="metric-grid metric-grid-three input-audit-metrics" aria-label="输入统计概览">
+  <article class="metric-card">
+    <span class="metric-label">筛选结果</span>
+    <strong>{{ input_page.total | token_number }}</strong>
+    <small>条用户输入</small>
+  </article>
+  <article class="metric-card">
+    <span class="metric-label">涉及用户</span>
+    <strong>{{ user_summaries | length }}</strong>
+    <small>个实例2用户</small>
+  </article>
+  <article class="metric-card">
+    <span class="metric-label">今日采集</span>
+    <strong>{{ today_total | token_number }}</strong>
+    <small>条用户输入</small>
+  </article>
+</section>
+
+<form class="panel filter-bar input-audit-filter" method="get">
+  <label class="filter-field">
+    <span>用户</span>
+    <select name="api_key_id">
+      <option value="">全部用户</option>
+      {% for key in keys %}
+        <option value="{{ key.id }}" {% if api_key_id == key.id %}selected{% endif %}>{{ key.display_name or key.masked_key }}{% if key.key_ids | length > 1 %} · {{ key.key_ids | length }} 个 Key{% endif %}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="filter-field filter-search">
+    <span>内容或模型</span>
+    <input type="search" name="search" value="{{ search }}" placeholder="搜索输入内容、用户或模型">
+  </label>
+  <label class="filter-field">
+    <span>开始时间</span>
+    <input type="datetime-local" step="1" name="start" value="{{ start_input }}">
+  </label>
+  <label class="filter-field">
+    <span>结束时间</span>
+    <input type="datetime-local" step="1" name="end" value="{{ end_input }}">
+  </label>
+  <input type="hidden" name="page_size" value="{{ page_size }}">
+  <div class="filter-actions">
+    <a class="button button-secondary" href="/conversation-inputs">重置</a>
+    <button class="button button-primary" type="submit">筛选</button>
+  </div>
+</form>
+
+{% if user_summaries %}
+<section class="panel input-audit-users" aria-labelledby="input-user-summary-title">
+  <div class="section-head">
+    <div><span class="eyebrow">用户分布</span><h2 id="input-user-summary-title">每个用户的输入数量</h2></div>
+  </div>
+  <div class="input-user-grid">
+    {% for item in user_summaries %}
+      <article class="input-user-card">
+        <span class="input-user-avatar" aria-hidden="true">{{ (item.display_name or '用')[0] }}</span>
+        <div>
+          <strong>{{ item.display_name or '未命名用户' }}</strong>
+          <small>{{ item.masked_key }} · 最近 {{ item.latest_at.astimezone(timezone).strftime('%m-%d %H:%M') }}</small>
+        </div>
+        <b>{{ item.input_count }}</b>
+      </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="panel input-audit-list" aria-labelledby="input-detail-title">
+  <div class="section-head">
+    <div><span class="eyebrow">输入明细</span><h2 id="input-detail-title">用户在对话框提交的内容</h2></div>
+    <small>仅展示实例2，由服务端执行权限校验</small>
+  </div>
+  {% if input_page.items %}
+    <div class="input-entry-list">
+      {% for item in input_page.items %}
+        <article class="input-entry">
+          <header>
+            <div>
+              <strong>{{ item.display_name or '未命名用户' }}</strong>
+              <small>{{ item.masked_key }}</small>
+            </div>
+            <div class="input-entry-actions">
+              <div class="input-entry-meta">
+                <span>{{ item.model or '未知模型' }}</span>
+                <time datetime="{{ item.occurred_at.isoformat() }}">{{ item.occurred_at.astimezone(timezone).strftime('%Y-%m-%d %H:%M:%S') }}</time>
+              </div>
+              <button class="button button-danger-quiet button-small input-delete-button" type="button" data-delete-user-input="{{ item.id }}">删除</button>
+            </div>
+          </header>
+          {% if item.content | length > 600 %}
+            <details class="input-content-details">
+              <summary><span>{{ item.content[:320] }}…</span><b>展开全文</b></summary>
+              <pre>{{ item.content }}</pre>
+            </details>
+          {% else %}
+            <pre>{{ item.content }}</pre>
+          {% endif %}
+          {% if item.request_id %}<footer>请求 ID：{{ item.request_id }}</footer>{% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state"><strong>暂无输入记录</strong><p>实例2部署采集改动后，新请求会显示在这里。</p></div>
+  {% endif %}
+</section>
+
+{% if total_pages > 1 %}
+<nav class="pagination" aria-label="分页">
+  <span>第 {{ input_page.page }} / {{ total_pages }} 页，共 {{ input_page.total }} 条</span>
+  {% if input_page.page > 1 %}<a href="?page={{ input_page.page - 1 }}&page_size={{ page_size }}&api_key_id={{ api_key_id or '' }}&search={{ search | urlencode }}&start={{ start.isoformat() if start else '' }}&end={{ end.isoformat() if end else '' }}">上一页</a>{% endif %}
+  {% if input_page.page < total_pages %}<a href="?page={{ input_page.page + 1 }}&page_size={{ page_size }}&api_key_id={{ api_key_id or '' }}&search={{ search | urlencode }}&start={{ start.isoformat() if start else '' }}&end={{ end.isoformat() if end else '' }}">下一页</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

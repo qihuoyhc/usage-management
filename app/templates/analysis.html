@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_model_donut.html" import model_donut %}
+{% block title %}模型分析 · CLIProxyAPI{% endblock %}
+{% block content %}
+  <div class="page-head page-header"><div><span class="eyebrow">{{ '数据中心' if admin_view else '个人控制台' }}</span><h1>{{ '模型分析' if admin_view else '我的模型分析' }}</h1><p class="page-subtitle">对比今日与本周使用，分析输入、输出 Token 构成和异常历史。</p></div></div>
+
+  <form class="filter-bar" method="get">
+    <input type="hidden" name="page" value="1">
+    {% if admin_view %}<label class="filter-field"><span>用户</span><select name="api_key_id"><option value="">全部用户</option>{% for key in keys %}<option value="{{ key.id }}" {% if api_key_id == key.id %}selected{% endif %}>{{ key.display_name or key.masked_key }}</option>{% endfor %}</select></label>{% endif %}
+    <label class="filter-field"><span>开始时间</span><input type="datetime-local" step="1" name="start" value="{{ start_input }}"></label><label class="filter-field"><span>结束时间</span><input type="datetime-local" step="1" name="end" value="{{ end_input }}"></label>
+    <div class="filter-actions"><button class="button button-primary" type="submit">查询</button><a class="button button-secondary" href="/analysis">重置</a></div>
+  </form>
+
+  <section class="metric-grid metric-grid-four compact-metrics">
+    <article class="metric-card"><span class="metric-label">今日请求</span><strong>{{ today_rows|sum(attribute='requests')|token_number }}</strong><small>{{ today_rows|length }} 个模型</small></article>
+    <article class="metric-card"><span class="metric-label">本周请求</span><strong>{{ week_rows|sum(attribute='requests')|token_number }}</strong><small>周一至今</small></article>
+    <article class="metric-card"><span class="metric-label">今日 Token</span><strong>{{ today_rows|sum(attribute='total_tokens')|token_number }}</strong><small>全部模型</small></article>
+    <article class="metric-card"><span class="metric-label">本周 Token</span><strong>{{ week_rows|sum(attribute='total_tokens')|token_number }}</strong><small>全部模型</small></article>
+  </section>
+
+  <section class="dashboard-split analysis-chart-grid">
+    <article class="panel chart-card period-donut-card">
+      <div class="section-head"><div><span class="eyebrow">周期对比</span><h2>今日模型占比</h2><p class="muted">按今天 Token 分布</p></div></div>
+      {{ model_donut(today_rows, '今日 Token', true) }}
+    </article>
+    <article class="panel chart-card period-donut-card">
+      <div class="section-head"><div><span class="eyebrow">周期对比</span><h2>本周模型占比</h2><p class="muted">周一至今 Token 分布</p></div></div>
+      {{ model_donut(week_rows, '本周 Token', true) }}
+    </article>
+  </section>
+
+  <section class="panel chart-card token-composition-card">
+    <div class="section-head"><div><span class="eyebrow">Token 构成</span><h2>输入、缓存与输出分布</h2><p class="muted">缓存 Token 从输入中单独拆分，不会重复计入总量</p></div><div class="stack-legend"><span><i class="input"></i>非缓存输入</span><span><i class="cached"></i>缓存输入</span><span><i class="output"></i>输出</span></div></div>
+    <div class="stacked-bars">{% for row in model_page.items %}{% set uncached_input_tokens = [row.input_tokens - row.cached_input_tokens, 0]|max %}<div class="stacked-bar-row"><strong title="{{ row.model }}">{{ row.model }}</strong><div class="stack-track" title="非缓存输入 {{ uncached_input_tokens }}，缓存输入 {{ row.cached_input_tokens }}，缓存命中比例 {{ row.cached_input_tokens|cache_percent(row.input_tokens) }}，输出 {{ row.output_tokens }}">{% if row.total_tokens > 0 %}<i class="input" style="width: {{ uncached_input_tokens / row.total_tokens * 100 }}%"></i><i class="cached" style="width: {{ row.cached_input_tokens / row.total_tokens * 100 }}%"></i><i class="output" style="width: {{ row.output_tokens / row.total_tokens * 100 }}%"></i>{% endif %}</div><span class="stacked-bar-metrics"><b class="cache-ratio-value">命中 {{ row.cached_input_tokens|cache_percent(row.input_tokens) }}</b><small>{{ row.total_tokens|token_number }}</small></span></div>{% else %}<div class="empty-state compact"><span class="empty-icon">◇</span><strong>当前范围暂无模型数据</strong></div>{% endfor %}</div>
+  </section>
+
+  <section class="panel table-panel">
+    <div class="section-head"><div><span class="eyebrow">详细数据</span><h2>模型 Token 分布</h2><p class="muted">图表与表格共用当前筛选条件</p></div><span class="badge info">{{ model_page.total|token_number }} 个模型</span></div>
+    <div class="table-wrap data-table-wrap"><table class="data-table analysis-model-table"><thead><tr><th class="sticky-left">模型</th><th>计价模型</th><th class="numeric">请求数</th><th class="numeric">输入 Token</th><th class="numeric">缓存输入</th><th class="numeric">缓存命中比例</th><th class="numeric">输出 Token</th><th class="numeric">总 Token</th><th class="numeric">输入费用</th><th class="numeric">输出费用</th><th class="numeric">估算费用</th><th class="numeric">平均 Token</th><th class="numeric">占比</th></tr></thead><tbody>{% for row in model_page.items %}<tr><td class="sticky-left"><strong class="truncate" title="{{ row.model }}">{{ row.model }}</strong></td><td>{{ row.price_model or '未配置' }}</td><td class="numeric">{{ row.requests|token_number }}</td><td class="numeric">{{ row.input_tokens|token_number }}</td><td class="numeric">{{ row.cached_input_tokens|token_number }}</td><td class="numeric cache-ratio-value">{{ row.cached_input_tokens|cache_percent(row.input_tokens) }}</td><td class="numeric">{{ row.output_tokens|token_number }}</td><td class="numeric"><strong>{{ row.total_tokens|token_number }}</strong></td><td class="numeric">{{ row.input_cost_usd|usd }}</td><td class="numeric">{{ row.output_cost_usd|usd }}</td><td class="numeric"><strong>{{ row.estimated_cost_usd|usd }}</strong></td><td class="numeric">{{ row.average_tokens|token_number }}</td><td class="numeric">{{ "%.1f"|format(row.percent) }}%</td></tr>{% else %}<tr><td colspan="13" class="empty">当前范围暂无模型数据</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  <section class="panel table-panel anomaly-table-panel" id="anomalies">
+    <div class="section-head"><div><span class="eyebrow">风险观察</span><h2>异常定位历史</h2><p class="muted">单次 30 万以上算大请求，半小时 1000 万以上算短时突增</p></div><span class="badge {{ 'warning' if anomaly_page.total else 'success' }}">{{ anomaly_page.total|token_number }} 条</span></div>
+    <div class="table-wrap data-table-wrap"><table class="data-table"><thead><tr><th>时间窗口</th><th>用户</th><th>模型</th><th class="numeric">请求数</th><th class="numeric">Token</th><th class="numeric">最大单次</th><th class="numeric">上一窗口</th><th class="numeric">倍数</th><th>原因</th></tr></thead><tbody>{% for row in anomaly_page.items %}<tr><td class="nowrap">{{ row.period_start.astimezone(timezone).strftime('%m-%d %H:%M') }} - {{ row.period_end.astimezone(timezone).strftime('%H:%M') }}</td><td>{% if admin_view %}<a href="/keys/{{ row.api_key_id }}">{{ row.display_name or row.masked_key }}</a>{% else %}{{ row.display_name or row.masked_key }}{% endif %}</td><td>{{ row.model }}</td><td class="numeric">{{ row.requests|token_number }}</td><td class="numeric"><strong>{{ row.total_tokens|token_number }}</strong></td><td class="numeric">{{ row.max_tokens|token_number }}</td><td class="numeric">{{ row.previous_tokens|token_number }}</td><td class="numeric">{{ "%.1f"|format(row.ratio) if row.ratio is not none else '新突增' }}</td><td><span class="badge warning">{{ row.reason }}</span></td></tr>{% else %}<tr><td colspan="9" class="empty">当前范围暂无异常</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  <div class="pagination" data-total-pages="{{ total_pages }}">{% set prev_page = model_page.page - 1 %}{% set next_page = model_page.page + 1 %}<span class="muted">模型 {{ model_page.total|token_number }} 个，异常 {{ anomaly_page.total|token_number }} 条，第 {{ model_page.page }} / {{ total_pages }} 页</span>{% if model_page.page > 1 %}<a href="?api_key_id={{ api_key_id or '' }}&start={{ start_input }}&end={{ end_input }}&page_size={{ page_size }}&page={{ prev_page }}">上一页</a>{% endif %}{% if model_page.page < total_pages %}<a href="?api_key_id={{ api_key_id or '' }}&start={{ start_input }}&end={{ end_input }}&page_size={{ page_size }}&page={{ next_page }}">下一页</a>{% endif %}</div>
+{% endblock %}

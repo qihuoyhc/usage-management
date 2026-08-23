@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_model_donut.html" import model_donut %}
+{% block title %}使用概览 · CLIProxyAPI{% endblock %}
+{% block content %}
+  <div class="page-head page-header">
+    <div>
+      <span class="eyebrow">个人控制台</span>
+      <h1>{{ key.display_name or 'API 使用概览' }}</h1>
+      <p class="page-subtitle"><span class="badge success"><i aria-hidden="true"></i>Key 状态正常</span><code>{{ key.masked_key }}</code><span>最近使用 {{ key.last_seen_at.astimezone(timezone).strftime('%Y-%m-%d %H:%M') }}</span></p>
+    </div>
+    <button class="button button-secondary" type="button" data-page-refresh><span aria-hidden="true">↻</span>刷新数据</button>
+  </div>
+
+  <section class="metric-grid metric-grid-four" aria-label="今日与本月核心指标">
+    <article class="metric-card"><span class="metric-label">今日请求</span><strong>{{ today_requests|token_number }}</strong><small>按自然日统计</small></article>
+    <article class="metric-card"><span class="metric-label">今日 Token</span><strong>{{ today_tokens|token_number }}</strong><small><span class="token-price-meta">{{ today_cost_usd|usd }}</span> · 输入与输出合计</small></article>
+    <article class="metric-card"><span class="metric-label">本月 Token</span><strong>{{ key.current_month_tokens|token_number }}</strong><small><span class="token-price-meta">{{ month_cost_usd|usd }}</span> · {{ key.current_month_requests|token_number }} 次请求</small><small class="metric-average-meta">本月单次均值 <b>{{ key.current_month_average_tokens|token_number }}</b> Token</small></article>
+    <a class="metric-card metric-card-link {{ 'metric-alert' if today_anomaly_count else '' }}" href="/analysis?start={{ chart_end.isoformat() }}&end={{ chart_end.isoformat() }}#anomalies" aria-label="查看今日异常信息"><span class="metric-label">今日异常</span><strong>{{ today_anomaly_count|token_number }}</strong>{% if today_anomaly %}<small class="metric-anomaly-detail" title="{{ today_anomaly.model }} · {{ today_anomaly.reason }}">{{ today_anomaly.model }} · {{ today_anomaly.reason }}{% if today_anomaly_count > 1 %} 等 {{ today_anomaly_count }} 处{% endif %}</small>{% else %}<small>暂未发现异常 · 点击查看</small>{% endif %}</a>
+  </section>
+
+  <section class="dashboard-split user-primary-grid">
+    <article class="panel lifetime-usage-card">
+      <div class="section-head">
+        <div><span class="eyebrow">累计使用</span><h2>历史调用概览</h2><p class="muted">系统仅统计用量，不限制用户额度</p></div>
+        <span class="badge success">正常采集</span>
+      </div>
+      <div class="lifetime-usage-total"><strong>{{ key.total_tokens|token_number }}</strong><span>累计 Token</span></div>
+      <dl class="status-list">
+        <div><dt>累计请求</dt><dd>{{ key.total_requests|token_number }}</dd></div>
+        <div><dt>本月 Token</dt><dd>{{ key.current_month_tokens|token_number }}</dd></div>
+        <div><dt>本月单次均值</dt><dd>{{ key.current_month_average_tokens|token_number }} Token / 次</dd></div>
+        <div><dt>最近调用</dt><dd>{{ key.last_seen_at.astimezone(timezone).strftime('%m-%d %H:%M') }}</dd></div>
+        <div><dt>本月估算费用</dt><dd>{{ month_cost_usd|usd }}</dd></div>
+      </dl>
+    </article>
+
+    <article class="panel chart-card compact-chart-card">
+      <div class="section-head">
+        <div><span class="eyebrow">使用趋势</span><h2>最近用量</h2><p class="muted">自然日 Token 与费用估算</p></div>
+        <div class="chart-controls">
+          <select data-chart-range aria-label="趋势时间范围"><option value="7" selected>近 7 天</option><option value="30">近 30 天</option></select>
+          <select data-chart-metric aria-label="趋势指标"><option value="tokens">Token</option><option value="cost">估算费用</option></select>
+        </div>
+      </div>
+      <div class="chart-shell compact-chart" data-usage-chart data-start="{{ chart_start.isoformat() }}" data-end="{{ chart_end.isoformat() }}" data-api-key-id="{{ key.id }}">
+        <svg class="usage-chart" viewBox="0 0 760 260" role="img" aria-label="最近用量趋势图"></svg>
+        <p class="chart-status muted" aria-live="polite">正在加载趋势数据...</p>
+      </div>
+    </article>
+  </section>
+
+  <section class="dashboard-split user-secondary-grid">
+    <article class="panel">
+      <div class="section-head"><div><span class="eyebrow">模型偏好</span><h2>常用模型</h2><p class="muted">最近 30 天 Top {{ [model_rows|length, 5]|min }}</p></div><a class="text-link" href="/analysis">查看全部</a></div>
+      {{ model_donut(model_rows, '30 天 Token') }}
+    </article>
+
+    <article class="panel">
+      <div class="section-head"><div><span class="eyebrow">账户信息</span><h2>使用范围</h2><p class="muted">Key 与累计调用信息</p></div></div>
+      <dl class="detail-list">
+        <div><dt>用户名</dt><dd>{{ key.display_name or '未绑定' }}</dd></div>
+        <div><dt>API Key</dt><dd><code>{{ key.masked_key }}</code></dd></div>
+        <div><dt>首次使用</dt><dd>{{ key.first_seen_at.astimezone(timezone).strftime('%Y-%m-%d') }}</dd></div>
+        <div><dt>累计请求</dt><dd>{{ key.total_requests|token_number }}</dd></div>
+        <div><dt>累计 Token</dt><dd>{{ key.total_tokens|token_number }}</dd></div>
+      </dl>
+    </article>
+  </section>
+
+  <section class="panel table-panel">
+    <div class="section-head"><div><span class="eyebrow">调用明细</span><h2>最近请求</h2><p class="muted">最近 10 条，点击行查看脱敏后的 JSON 详情</p></div><a class="button button-secondary button-small" href="/records">完整请求记录</a></div>
+    <div class="table-wrap data-table-wrap">
+      <table class="data-table records-table">
+        <thead><tr><th>时间</th><th>模型</th><th class="numeric">输入 Token</th><th class="numeric">缓存输入</th><th class="numeric">缓存命中比例</th><th class="numeric">输出 Token</th><th class="numeric">总 Token</th><th>请求标识</th><th class="sticky-action">操作</th></tr></thead>
+        <tbody>
+          {% for record in records %}
+            <tr class="clickable-row" data-open-record="{{ record.id }}" tabindex="0">
+              <td class="nowrap">{{ record.occurred_at.astimezone(timezone).strftime('%m-%d %H:%M:%S') }}</td>
+              <td><span class="truncate" title="{{ record.model or '-' }}">{{ record.model or '-' }}</span></td>
+              <td class="numeric">{{ record.input_tokens|token_number }}</td><td class="numeric">{{ record.cached_input_tokens|token_number }}</td><td class="numeric cache-ratio-value">{{ record.cached_input_tokens|cache_percent(record.input_tokens) }}</td><td class="numeric">{{ record.output_tokens|token_number }}</td><td class="numeric"><strong>{{ record.total_tokens|token_number }}</strong></td>
+              <td><code class="truncate" title="{{ record.request_id or '-' }}">{{ record.request_id or '-' }}</code></td>
+              <td class="sticky-action"><div class="dropdown"><button class="icon-button more-button" type="button" data-dropdown-toggle aria-label="更多操作" title="更多操作">•••</button><div class="dropdown-menu" hidden><button type="button" data-record-id="{{ record.id }}">查看 JSON</button>{% if record.request_id %}<button type="button" data-copy-value="{{ record.request_id }}">复制标识</button>{% endif %}</div></div></td>
+            </tr>
+          {% else %}<tr><td colspan="9"><div class="empty-state"><span class="empty-icon" aria-hidden="true">◇</span><strong>暂无请求记录</strong><p>新的调用记录会显示在这里。</p></div></td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel table-panel">
+    <div class="section-head"><div><span class="eyebrow">历史汇总</span><h2>月度使用</h2><p class="muted">最近 12 个月</p></div><a class="text-link" href="/reports?mode=monthly">完整报表</a></div>
+    <div class="table-wrap data-table-wrap"><table class="data-table"><thead><tr><th>月份</th><th class="numeric">请求</th><th class="numeric">Token</th><th class="numeric">估算费用</th></tr></thead><tbody>{% for row in monthly_rows %}<tr><td>{{ row.period }}</td><td class="numeric">{{ row.requests|token_number }}</td><td class="numeric"><strong>{{ row.total_tokens|token_number }}</strong></td><td class="numeric">{{ row.estimated_cost_usd|usd }}</td></tr>{% else %}<tr><td colspan="4" class="empty">暂无历史数据</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+{% endblock %}

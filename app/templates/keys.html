@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Key 管理 · CLIProxyAPI{% endblock %}
+{% block content %}
+  <div class="page-head page-header"><div><span class="eyebrow">访问管理</span><h1>Key 管理</h1><p class="page-subtitle">查找用户、查看脱敏 Key 与累计用量，点击行进入详情。</p></div></div>
+
+  <section class="metric-grid metric-grid-three compact-metrics" aria-label="Key 摘要">
+    <article class="metric-card"><span class="metric-label">Key 总数</span><strong>{{ key_page.total|token_number }}</strong><small>当前筛选结果</small></article>
+    <article class="metric-card"><span class="metric-label">累计活跃</span><strong>{{ lifetime_active_keys|token_number }}</strong><small>历史产生过用量</small></article>
+    <article class="metric-card"><span class="metric-label">累计 Token</span><strong>{{ key_dashboard.historical_total_tokens|token_number }}</strong><small>全部 Key 历史用量</small></article>
+  </section>
+
+  <form class="filter-bar" method="get">
+    <input type="hidden" name="page" value="1">
+    <label class="filter-field filter-search"><span>用户名或 Key</span><input name="search" value="{{ search }}" placeholder="搜索用户名或 Key 后四位" autocomplete="off"></label>
+    <div class="filter-actions"><button class="button button-primary" type="submit">查询</button>{% if search %}<a class="button button-secondary" href="/keys">重置</a>{% endif %}</div>
+  </form>
+
+  <section class="panel table-panel flush-panel">
+    <div class="table-toolbar"><div><strong>Key 列表</strong><span>完整 Key 默认不显示</span></div><label class="page-size-control">每页<select name="page_size" form="key-page-size-form" onchange="this.form.submit()">{% for option in page_size_options %}<option value="{{ option }}" {% if page_size == option %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label><form id="key-page-size-form" method="get"><input type="hidden" name="search" value="{{ search }}"><input type="hidden" name="page" value="1"></form></div>
+    <div class="table-wrap data-table-wrap">
+      <table class="data-table key-table">
+        <thead><tr><th class="sticky-left">用户名</th><th class="sticky-left second-sticky">API Key</th><th class="numeric">累计请求</th><th class="numeric">累计单次均值</th><th class="numeric">累计 Token</th><th class="numeric">累计费用</th><th>最近使用</th><th class="sticky-action">操作</th></tr></thead>
+        <tbody>
+          {% for key in key_page.items %}
+            <tr class="clickable-row" data-row-href="/keys/{{ key.id }}" tabindex="0">
+              <td class="sticky-left"><a href="/keys/{{ key.id }}"><strong class="truncate" title="{{ key.display_name or '未绑定' }}">{{ key.display_name or '未绑定' }}</strong></a></td>
+              <td class="sticky-left second-sticky"><code>{{ key.masked_key }}</code></td>
+              <td class="numeric">{{ key.total_requests|token_number }}</td><td class="numeric"><span class="table-number-stack"><strong>{{ key.total_average_tokens|token_number }}</strong><small>Token / 次</small></span></td><td class="numeric"><strong>{{ key.total_tokens|token_number }}</strong></td><td class="numeric">{{ key.total_cost_usd|usd }}</td>
+              <td class="nowrap">{{ key.last_seen_at.astimezone(timezone).strftime('%Y-%m-%d %H:%M') }}</td>
+              <td class="sticky-action"><div class="dropdown"><button class="icon-button more-button" type="button" data-dropdown-toggle aria-label="更多操作" title="更多操作">•••</button><div class="dropdown-menu" hidden><a href="/keys/{{ key.id }}">查看详情</a></div></div></td>
+            </tr>
+          {% else %}<tr><td colspan="8"><div class="empty-state"><span class="empty-icon">⌕</span><strong>没有符合条件的 API Key</strong><p>调整搜索内容后重试。</p></div></td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="pagination" data-total-pages="{{ total_pages }}">
+    {% set prev_page = key_page.page - 1 %}{% set next_page = key_page.page + 1 %}
+    <span class="muted">共 {{ key_page.total|token_number }} 个 Key，第 {{ key_page.page }} / {{ total_pages }} 页</span>
+    {% if key_page.page > 1 %}<a href="?search={{ search }}&page_size={{ page_size }}&page={{ prev_page }}">上一页</a>{% endif %}
+    {% if key_page.page < total_pages %}<a href="?search={{ search }}&page_size={{ page_size }}&page={{ next_page }}">下一页</a>{% endif %}
+  </div>
+{% endblock %}

@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% macro change_badge(change) -%}
+  <span class="change-badge change-{{ change.state }}">
+    {% if change.state == 'new' %}新增{% elif change.percent is none %}—{% else %}{{ "%+.1f"|format(change.percent) }}%{% endif %}
+  </span>
+{%- endmacro %}
+{% macro report_pie(items, gradient, rotation, total_tokens) -%}
+  <div class="report-pie-layout" data-report-pie style="--pie-count: {{ items|length }}">
+    <div class="report-pie-stage">
+      <div class="report-pie" data-report-pie-chart style="--report-pie: conic-gradient(from {{ '%.4f'|format(rotation) }}deg, {{ gradient }})"><span><strong>{{ total_tokens|token_number }}</strong><small>总 Token</small></span></div>
+    </div>
+    <div class="report-pie-callouts">
+      {% for item in items %}<div class="report-pie-detail" data-pie-detail data-pie-angle="{{ '%.4f'|format(item.angle) }}" tabindex="0" style="--pie-color: {{ item.color }}"><i></i><span><strong title="{{ item.label }}">{{ item.label }}</strong><small>{{ item.total_tokens|token_number }} Token</small></span><b>{{ "%.1f"|format(item.share) }}%</b></div>{% endfor %}
+    </div>
+    <svg class="report-pie-connectors" data-pie-connectors aria-hidden="true"></svg>
+  </div>
+{%- endmacro %}
+{% set mode_label = '日' if mode == 'daily' else ('周' if mode == 'weekly' else '月') %}
+{% block title %}报表 · CLIProxyAPI{% endblock %}
+{% block content %}
+  <div class="page-head page-header"><div><span class="eyebrow">{{ '数据中心' if admin_view else '个人控制台' }}</span><h1>{{ '统计报表' if admin_view else '我的报表' }}</h1><p class="page-subtitle">按自然日、自然周或自然月查看请求、Token、估算费用与环比变化。</p></div></div>
+
+  <div class="segmented-control report-segments" aria-label="统计粒度"><a href="?mode=daily" class="{% if mode == 'daily' %}active{% endif %}">按日统计</a><a href="?mode=weekly" class="{% if mode == 'weekly' %}active{% endif %}">按周统计</a><a href="?mode=monthly" class="{% if mode == 'monthly' %}active{% endif %}">按月统计</a></div>
+
+  <form class="filter-bar" method="get">
+    <input type="hidden" name="mode" value="{{ mode }}"><input type="hidden" name="page" value="1">
+    {% if admin_view %}<label class="filter-field"><span>用户</span><select name="api_key_id"><option value="">全部用户</option>{% for key in keys %}<option value="{{ key.id }}" {% if api_key_id == key.id %}selected{% endif %}>{{ key.display_name or key.masked_key }}</option>{% endfor %}</select></label>{% endif %}
+    <label class="filter-field"><span>开始时间</span><input type="datetime-local" step="1" name="start" value="{{ start_input }}"></label><label class="filter-field"><span>结束时间</span><input type="datetime-local" step="1" name="end" value="{{ end_input }}"></label>
+    <div class="filter-actions"><button class="button button-primary" type="submit">查询</button><a class="button button-secondary" href="/reports?mode={{ mode }}">重置</a></div>
+  </form>
+
+  <section class="metric-grid metric-grid-four compact-metrics report-summary-grid">
+    <article class="metric-card cumulative-metric"><span class="metric-label">累计请求</span><strong>{{ lifetime_totals.requests|token_number }}</strong><small>全部历史用量</small><div class="period-metric"><span><small>{{ active_period_label }}</small><b>{{ active_period_totals.requests|token_number }}</b></span>{{ change_badge(period_changes.requests) }}</div><small class="period-baseline">上一周期 {{ previous_period_totals.requests|token_number }}</small></article>
+    <article class="metric-card cumulative-metric"><span class="metric-label">累计 Token</span><strong>{{ lifetime_totals.total_tokens|token_number }}</strong><small>全部历史用量</small><div class="period-metric"><span><small>{{ active_period_label }}</small><b>{{ active_period_totals.total_tokens|token_number }}</b></span>{{ change_badge(period_changes.total_tokens) }}</div><small class="period-baseline">上一周期 {{ previous_period_totals.total_tokens|token_number }}</small></article>
+    <article class="metric-card cumulative-metric"><span class="metric-label">累计费用</span><strong>{{ lifetime_totals.estimated_cost_usd|usd }}</strong><small>全部历史估算</small><div class="period-metric"><span><small>{{ active_period_label }}</small><b>{{ active_period_totals.estimated_cost_usd|usd }}</b></span>{{ change_badge(period_changes.estimated_cost_usd) }}</div><small class="period-baseline">上一周期 {{ previous_period_totals.estimated_cost_usd|usd }}</small></article>
+    <article class="metric-card"><span class="metric-label">统计周期</span><strong>{{ report_total|token_number }}</strong><small>自然{{ mode_label }}记录</small></article>
+  </section>
+
+  {% if admin_view %}
+  <section class="report-insight-grid">
+    <article class="panel report-pie-card">
+      <div class="section-head"><div><span class="eyebrow">用户构成</span><h2>用户 Token 占比</h2><p class="muted">当前筛选范围，显示全部 {{ user_pie_items|length }} 位有效用户</p></div></div>
+      {% if user_pie_items %}
+        {{ report_pie(user_pie_items, user_pie_gradient, user_pie_rotation, current_totals.total_tokens) }}
+      {% else %}<div class="empty-state compact"><span class="empty-icon">◇</span><strong>暂无占比数据</strong><p>所选范围内没有有效 Token。</p></div>{% endif %}
+    </article>
+    <article class="panel report-pie-card">
+      <div class="section-head"><div><span class="eyebrow">模型构成</span><h2>模型 Token 占比</h2><p class="muted">当前筛选范围，显示全部 {{ model_pie_items|length }} 个有效模型</p></div></div>
+      {% if model_pie_items %}
+        {{ report_pie(model_pie_items, model_pie_gradient, model_pie_rotation, current_totals.total_tokens) }}
+      {% else %}<div class="empty-state compact"><span class="empty-icon">◇</span><strong>暂无模型占比</strong><p>所选范围内没有有效模型 Token。</p></div>{% endif %}
+    </article>
+  </section>
+  {% endif %}
+
+  <section class="panel chart-card report-chart-card">
+    <div class="section-head"><div><span class="eyebrow">周期趋势</span><h2>每{{ mode_label }} Token 趋势</h2><p class="muted">自然周按周一至周日统计；柱状图展示当前筛选范围</p></div></div>
+    {% if rows %}<div class="report-bars" data-mini-bars>{% for item in rows %}{% set row = item.row %}<div class="report-bar-item" data-value="{{ row.total_tokens }}"><span class="bar-tooltip">{{ row.period }} · {{ row.total_tokens|token_number }} · 差值 {% if item.token_difference > 0 %}+{% endif %}{{ item.token_difference|token_number }}</span><span class="report-bar-value" title="{{ row.total_tokens }} Token">{{ row.total_tokens|token_number }}</span><i><b></b></i><time>{{ row.period[5:] if mode == 'daily' else row.period }}</time></div>{% endfor %}</div>{% else %}<div class="empty-state"><span class="empty-icon">◇</span><strong>当前范围暂无统计数据</strong><p>调整日期范围后重试。</p></div>{% endif %}
+  </section>
+
+  {% if admin_view and mode == 'daily' %}
+  <section class="panel chart-card hourly-user-panel report-hourly-panel">
+    <div class="section-head">
+      <div><span class="eyebrow">用量趋势</span><h2>用户 Token 与费用趋势</h2><p class="muted">按 5 分钟、小时、日、周或月切换；橙色虚线表示非空时间桶的活跃用户人均值</p></div>
+    </div>
+    <form class="usage-trend-filter" data-hourly-chart-filter>
+      <div class="trend-filter-row trend-filter-primary">
+        <fieldset class="trend-segment" data-trend-granularity>
+          <legend>统计粒度</legend>
+          <label><input type="radio" name="granularity" value="5m"><span>5 分钟</span></label>
+          <label><input type="radio" name="granularity" value="hour" checked><span>小时</span></label>
+          <label><input type="radio" name="granularity" value="day"><span>日</span></label>
+          <label><input type="radio" name="granularity" value="week"><span>周</span></label>
+          <label><input type="radio" name="granularity" value="month"><span>月</span></label>
+        </fieldset>
+        <label class="trend-metric-field"><span>显示指标</span><select data-hourly-chart-metric><option value="tokens">Token</option><option value="requests">请求数</option><option value="cost">估算费用</option></select></label>
+      </div>
+      <div class="trend-filter-row trend-date-panel">
+        <div class="trend-quick-ranges" data-trend-quick-ranges aria-label="快捷时间范围">
+          <span>快捷范围</span>
+        </div>
+        <div class="trend-date-fields">
+          <label><span>开始时间</span><input type="datetime-local" step="1" name="start" value="{{ hourly_chart_start_input }}" required></label>
+          <i aria-hidden="true">至</i>
+          <label><span>结束时间</span><input type="datetime-local" step="1" name="end" value="{{ hourly_chart_end_input }}" required></label>
+        </div>
+        <button class="button button-primary trend-query-button" type="submit">查询趋势</button>
+      </div>
+      <p class="trend-filter-hint" data-trend-filter-hint>已选择最近 7 天，小时粒度</p>
+    </form>
+    <div class="chart-shell hourly-user-chart" data-hourly-usage-chart>
+      <svg class="usage-chart" viewBox="0 0 1600 400" role="img" aria-label="各用户 Token 与费用趋势图"></svg>
+      <div class="chart-tooltip" data-hourly-chart-tooltip hidden></div>
+      <p class="chart-status muted" aria-live="polite">正在加载最近 7 天小时趋势...</p>
+      <div class="chart-legend"><div class="chart-user-legend" data-hourly-chart-legend aria-label="选择要显示的用户"></div></div>
+    </div>
+    <div class="trend-zoom-controls" data-trend-zoom-controls>
+      <span>图表窗口</span>
+      <button type="button" data-trend-zoom-in aria-label="放大图表">放大</button>
+      <button type="button" data-trend-zoom-out aria-label="缩小图表">缩小</button>
+      <input type="range" min="0" max="0" value="0" step="1" data-trend-pan aria-label="滑动图表时间窗口">
+      <button type="button" data-trend-zoom-reset>显示全部</button>
+      <small data-trend-viewport-label>滚轮缩放，按住拖动平移</small>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="panel table-panel flush-panel">
+    <div class="table-toolbar"><div><strong>按{{ mode_label }}统计</strong><span>自然周期明细与 Token 环比</span></div><label class="page-size-control">每页<select name="page_size" form="report-page-size-form" onchange="this.form.submit()">{% for option in page_size_options %}<option value="{{ option }}" {% if page_size == option %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label><form id="report-page-size-form" method="get"><input type="hidden" name="mode" value="{{ mode }}"><input type="hidden" name="api_key_id" value="{{ api_key_id or '' }}"><input type="hidden" name="start" value="{{ start_input }}"><input type="hidden" name="end" value="{{ end_input }}"><input type="hidden" name="page" value="1"></form></div>
+    <div class="table-wrap data-table-wrap"><table class="data-table report-detail-table"><thead><tr><th>周期</th><th class="numeric">请求数</th><th class="numeric">输入 Token</th><th class="numeric">缓存输入</th><th class="numeric">缓存命中比例</th><th class="numeric">输出 Token</th><th class="numeric">总 Token</th><th class="numeric">较上一周期差值</th><th class="numeric">Token 环比</th><th class="numeric">估算费用</th></tr></thead><tbody>{% for item in rows %}{% set row = item.row %}<tr><td><strong>{{ row.period }}</strong></td><td class="numeric">{{ row.requests|token_number }}</td><td class="numeric">{{ row.input_tokens|token_number }}</td><td class="numeric">{{ row.cached_input_tokens|token_number }}</td><td class="numeric cache-ratio-value">{{ row.cached_input_tokens|cache_percent(row.input_tokens) }}</td><td class="numeric">{{ row.output_tokens|token_number }}</td><td class="numeric"><strong>{{ row.total_tokens|token_number }}</strong></td><td class="numeric"><strong class="difference-value difference-{{ item.difference_state }}">{% if item.token_difference > 0 %}+{% endif %}{{ item.token_difference|token_number }}</strong></td><td class="numeric">{{ change_badge(item.change) }}</td><td class="numeric">{{ row.estimated_cost_usd|usd }}</td></tr>{% else %}<tr><td colspan="10" class="empty">当前范围暂无统计数据</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  <div class="pagination" data-total-pages="{{ total_pages }}">{% set prev_page = page - 1 %}{% set next_page = page + 1 %}<span class="muted">共 {{ report_total|token_number }} 行，第 {{ page }} / {{ total_pages }} 页</span>{% if page > 1 %}<a href="?mode={{ mode }}&api_key_id={{ api_key_id or '' }}&start={{ start_input }}&end={{ end_input }}&page_size={{ page_size }}&page={{ prev_page }}">上一页</a>{% endif %}{% if page < total_pages %}<a href="?mode={{ mode }}&api_key_id={{ api_key_id or '' }}&start={{ start_input }}&end={{ end_input }}&page_size={{ page_size }}&page={{ next_page }}">下一页</a>{% endif %}</div>
+{% endblock %}

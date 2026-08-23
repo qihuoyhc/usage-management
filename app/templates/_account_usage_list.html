@@ -1,0 +1,50 @@
+{% for account in account_usage %}
+  {% set account_display = account.account_source or account.auth_index %}
+  {% set third_party_owner = third_party_owner_by_index.get(account.auth_index) %}
+  {% set short_auth_index = account.auth_index[:8] ~ '…' ~ account.auth_index[-4:] if account.auth_index|length > 14 else account.auth_index %}
+  {% set top_model = account.models[0] if account.models else none %}
+  <details class="account-usage-card" {% if auth_index == account.auth_index %}open{% endif %}>
+    <summary>
+      <span class="account-usage-identity">
+        <strong class="account-usage-display-name" title="{{ account_display }}">{{ account_display }}</strong>
+        <small>{% if third_party_owner %}<span class="account-owner-label">归属 {{ third_party_owner }}</span> · {% endif %}索引 {{ short_auth_index }} · {{ account.models|length }} 个模型</small>
+        <button type="button" class="copy-inline account-copy-button" data-copy-value="{{ account_display }}" title="复制完整账号 Key">复制 Key</button>
+      </span>
+      <span class="account-usage-primary-stats">
+        <span><small>累计 Token</small><strong>{{ account.total_tokens|token_number }}</strong></span>
+        <span><small>请求次数</small><strong>{{ account.total_requests|token_number }}</strong></span>
+        <span><small>估算费用</small><strong>{{ account.estimated_cost_usd|usd }}</strong></span>
+      </span>
+      <span class="account-usage-history-meta">
+        <span><small>单次平均</small><strong>{{ account.average_tokens|token_number }} Token</strong></span>
+        <span><small>主力模型</small><strong title="{{ top_model.model if top_model else '—' }}">{% if top_model %}{{ top_model.model }} · {{ "%.1f"|format(top_model.percent) }}%{% else %}—{% endif %}</strong></span>
+      </span>
+      <span class="account-usage-chevron" aria-hidden="true">⌄</span>
+    </summary>
+    <div class="account-usage-detail table-wrap data-table-wrap">
+      <div class="account-usage-insights">
+        <div><span>统计覆盖</span><strong>{{ account.first_usage_at.astimezone(timezone).strftime('%Y-%m-%d') }} 至 {{ account.last_usage_at.astimezone(timezone).strftime('%Y-%m-%d') }}</strong><small>当前筛选条件内的历史活动范围</small></div>
+        <div><span>最近活动</span><strong>{{ account.last_usage_at.astimezone(timezone).strftime('%Y-%m-%d %H:%M') }}</strong><small>用于识别长期未使用账号</small></div>
+        <div><span>缓存命中比例</span><strong>{{ "%.1f"|format(account.cached_input_percent) }}%</strong><small>缓存输入占全部输入 Token</small></div>
+      </div>
+      <div class="account-usage-breakdown">
+        <div><span>输入 Token</span><strong>{{ account.models|sum(attribute='input_tokens')|token_number }}</strong></div>
+        <div><span>缓存输入</span><strong>{{ account.models|sum(attribute='cached_input_tokens')|token_number }}</strong></div>
+        <div><span>输出 Token</span><strong>{{ account.models|sum(attribute='output_tokens')|token_number }}</strong></div>
+        <div><span>单次平均</span><strong>{{ account.average_tokens|token_number }}</strong></div>
+        <div><span>请求次数</span><strong>{{ account.total_requests|token_number }}</strong></div>
+        <div><span>使用模型</span><strong>{{ account.models|length }}</strong></div>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>模型</th><th class="numeric">请求</th><th class="numeric">输入</th><th class="numeric">缓存输入</th><th class="numeric">缓存命中比例</th><th class="numeric">输出</th><th class="numeric">总 Token</th><th class="numeric">模型占比</th><th class="numeric">估算费用</th></tr></thead>
+        <tbody>
+          {% for model in account.models %}
+            <tr><td><div class="account-model-name"><strong title="{{ model.model }}">{{ model.model }}</strong><span><i style="width: {{ [model.percent, 100]|min }}%"></i></span></div></td><td class="numeric">{{ model.requests|token_number }}</td><td class="numeric">{{ model.input_tokens|token_number }}</td><td class="numeric">{{ model.cached_input_tokens|token_number }}</td><td class="numeric cache-ratio-value">{{ model.cached_input_tokens|cache_percent(model.input_tokens) }}</td><td class="numeric">{{ model.output_tokens|token_number }}</td><td class="numeric"><strong>{{ model.total_tokens|token_number }}</strong></td><td class="numeric">{{ "%.1f"|format(model.percent) }}%</td><td class="numeric">{{ model.estimated_cost_usd|usd }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+{% else %}
+  <div class="empty-state"><span class="empty-icon">◇</span><strong>暂无账号模型用量</strong><p>所选范围内暂无已关联上游账号的有效 Token 记录。</p></div>
+{% endfor %}

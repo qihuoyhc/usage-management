@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}错误日志 · CLIProxyAPI{% endblock %}
+{% block content %}
+  <div class="page-head page-header">
+    <div><span class="eyebrow">运维诊断</span><h1>错误日志</h1><p class="page-subtitle">查看 API 实例 2 的完整原始请求错误日志，仅管理员可访问。</p></div>
+    <button class="button button-secondary" type="button" data-page-refresh><span aria-hidden="true">↻</span>刷新日志</button>
+  </div>
+
+  <section class="metric-grid metric-grid-three compact-metrics" aria-label="日志概览">
+    <article class="metric-card"><span class="metric-label">日志文件</span><strong>{{ log_total|token_number }}</strong><small>目录内全部 error-*.log 文件</small></article>
+    <article class="metric-card {{ 'metric-alert' if error_log_count else '' }}"><span class="metric-label">请求错误日志</span><strong>{{ error_log_count|token_number }}</strong><small>error-v1-* 文件</small></article>
+    <article class="metric-card"><span class="metric-label">日志总量</span><strong>{{ log_total_bytes|file_size }}</strong><small>读取详情时不截断内容</small></article>
+  </section>
+
+  <section class="panel table-panel error-log-panel" data-error-log-table>
+    <div class="section-head"><div><span class="eyebrow">文件目录</span><h2>API 请求错误日志</h2><p class="muted">按最后更新时间倒序排列</p></div><span class="badge {{ 'success' if log_available else 'danger' }}">{{ '日志目录已连接' if log_available else '日志目录不可用' }}</span></div>
+    <form class="filter-bar inline-filter" method="get">
+      <input type="hidden" name="page" value="1">
+      <input type="hidden" name="page_size" value="{{ page_size }}">
+      <label class="filter-field filter-search"><span>搜索</span><input type="search" name="search" value="{{ search }}" placeholder="文件、API Key、接口或错误信息"></label>
+      <label class="filter-field"><span>Status</span><select name="status"><option value="">全部状态</option>{% for option in status_options %}<option value="{{ option }}" {% if status == option|string %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
+      <div class="filter-actions"><button class="button button-primary" type="submit">查询</button><a class="button button-secondary" href="/error-logs">重置</a></div>
+    </form>
+    <div class="table-toolbar">
+      <div><strong>日志文件</strong><span>共 {{ filtered_total|token_number }} 条{% if search or status %}匹配结果{% endif %}</span></div>
+      <label class="page-size-control">每页<select name="page_size" form="error-log-page-size-form" onchange="this.form.submit()">{% for option in page_size_options %}<option value="{{ option }}" {% if page_size == option %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
+      <form id="error-log-page-size-form" method="get"><input type="hidden" name="search" value="{{ search }}"><input type="hidden" name="status" value="{{ status }}"><input type="hidden" name="page" value="1"></form>
+    </div>
+    <div class="table-wrap data-table-wrap">
+      <table class="data-table error-log-table">
+        <thead><tr><th>日志文件</th><th>请求</th><th>API Key</th><th>Status</th><th>错误类型 / 信息</th><th class="numeric">大小</th><th>最后更新</th><th class="sticky-action">操作</th></tr></thead>
+        <tbody>
+          {% for item in log_files %}
+          <tr>
+            <td><code class="error-log-name" title="{{ item.name }}">{{ item.name }}</code></td>
+            <td><span class="error-log-request"><strong>{{ item.method or '—' }}</strong><code title="{{ item.url or '未提取到 URL' }}">{{ item.url or '—' }}</code></span></td>
+            <td><code class="error-log-api-key" title="已脱敏">{{ item.api_key or '未提供' }}</code></td>
+            <td><span class="badge {{ 'warning' if item.status == 499 else ('danger' if item.status and item.status >= 500 else ('info' if item.status and item.status >= 400 else 'success')) }}">{{ item.status or '未知' }}</span>{% if item.status == 499 %}<small class="status-note">客户端取消</small>{% endif %}</td>
+            <td><span class="error-log-type">{{ item.error_type or '未提取到类型' }}</span><span class="error-log-message" title="{{ item.message or '未提取到 error.message' }}">{{ item.message or '未提取到 error.message' }}</span></td>
+            <td class="numeric">{{ item.size_bytes|file_size }}</td>
+            <td class="nowrap">{{ item.modified_at.astimezone(timezone).strftime('%Y-%m-%d %H:%M:%S') }}</td>
+            <td class="sticky-action"><button class="button button-secondary button-small" type="button" data-error-log-open="{{ item.name }}">查看日志</button></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8"><div class="empty-state"><span class="empty-icon" aria-hidden="true">!</span><strong>{{ '没有匹配的日志' if log_available and (search or status) else ('暂无日志文件' if log_available else '日志目录尚未挂载') }}</strong><p>{{ '请调整搜索内容或 Status。' if log_available and (search or status) else ('API 产生错误后会在这里显示。' if log_available else '请检查管理容器的只读日志挂载。') }}</p></div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="pagination" data-total-pages="{{ total_pages }}">
+    {% set prev_page = page - 1 %}{% set next_page = page + 1 %}
+    <span class="muted">共 {{ filtered_total|token_number }} 条，第 {{ page }} / {{ total_pages }} 页</span>
+    {% if page > 1 %}<a href="?search={{ search|urlencode }}&status={{ status|urlencode }}&page_size={{ page_size }}&page=1">首页</a><a href="?search={{ search|urlencode }}&status={{ status|urlencode }}&page_size={{ page_size }}&page={{ prev_page }}">上一页</a>{% endif %}
+    {% if page < total_pages %}<a href="?search={{ search|urlencode }}&status={{ status|urlencode }}&page_size={{ page_size }}&page={{ next_page }}">下一页</a><a href="?search={{ search|urlencode }}&status={{ status|urlencode }}&page_size={{ page_size }}&page={{ total_pages }}">末页</a>{% endif %}
+  </div>
+
+  <dialog id="error-log-dialog" class="drawer drawer-wide" aria-labelledby="error-log-dialog-title">
+    <div class="drawer-layout">
+      <div class="drawer-head"><div><span class="eyebrow">原始详情</span><h2 id="error-log-dialog-title">错误日志</h2></div><button class="icon-button" type="button" data-error-log-close aria-label="关闭日志详情" title="关闭">×</button></div>
+      <div class="drawer-toolbar">
+        <label class="json-search"><span class="sr-only">搜索日志</span><input type="search" placeholder="搜索日志内容" data-error-log-content-search></label>
+        <button class="button button-secondary button-small" type="button" data-error-log-wrap aria-pressed="false">自动换行</button>
+        <button class="button button-secondary button-small" type="button" data-error-log-copy disabled>复制日志</button>
+      </div>
+      <div class="drawer-body error-log-drawer-body"><textarea id="error-log-content" class="json-view error-log-content" aria-live="polite" readonly spellcheck="false" wrap="off">正在读取完整日志...</textarea></div>
+    </div>
+  </dialog>
+{% endblock %}

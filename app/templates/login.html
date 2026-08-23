@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>访问验证 · CLIProxyAPI 用量管理</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+  <script src="{{ url_for('static', path='app.js') }}" defer></script>
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <section class="login-brand-panel" aria-label="产品介绍">
+      <div class="login-brand-content">
+        <div class="login-logo"><span>CP</span><strong>CLIProxyAPI</strong></div>
+        <div>
+          <span class="eyebrow light">Usage Manager</span>
+          <h1>让智能服务<br>成为日常。</h1>
+          <p>统一查看 API 用量、服务状态与请求诊断信息。</p>
+        </div>
+        <div class="login-trust-list">
+          <span><i aria-hidden="true">✓</i>双实例用量统一汇总</span>
+          <span><i aria-hidden="true">✓</i>敏感凭据默认脱敏</span>
+          <span><i aria-hidden="true">✓</i>运行状态与异常可追溯</span>
+        </div>
+      </div>
+      <div class="login-grid-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </section>
+
+    <section class="login-form-panel">
+      <div class="login-card">
+        <div class="login-card-head">
+          <span class="mobile-login-logo">CP</span>
+          <h2>登录用量控制台</h2>
+          <p>管理员使用配置的管理凭据，普通用户使用 API Key。</p>
+        </div>
+
+        <form method="post" action="/login" class="form-stack" data-login-form>
+          <div class="login-fields">
+            <div class="field-group">
+              <label for="api-key-input">访问凭据</label>
+              <div class="input-with-actions">
+                <input id="api-key-input" type="password" name="api_key" autocomplete="off" placeholder="管理员凭据、完整 API Key 或姓名缩写" spellcheck="false" aria-describedby="key-help" required autofocus>
+                <button class="field-action" type="button" data-password-toggle="#api-key-input" aria-label="显示或隐藏 API Key" title="显示或隐藏">显示</button>
+                <button class="field-action paste-action" type="button" data-paste-target="#api-key-input">粘贴</button>
+              </div>
+              <small id="key-help">管理员凭据由 ADMIN_PASSWORD 配置；普通用户支持完整 API Key 或 2–3 位姓名拼音首字母。</small>
+              {% if error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
+            </div>
+            <div class="security-note"><i aria-hidden="true">✓</i><span>凭据仅用于本次身份验证，不会写入 URL 或浏览器存储。</span></div>
+          </div>
+
+          <button type="submit" class="button button-primary login-submit" data-submit-label="验证并进入">验证并进入</button>
+        </form>
+        <p class="login-footnote">CLIProxyAPI · 用量管理平台</p>
+      </div>
+    </section>
+  </main>
+  <div class="toast-region" aria-live="polite" aria-atomic="true" data-toast-region></div>
+</body>
+</html>

@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}账号健康 · CLIProxyAPI{% endblock %}
+{% block content %}
+  <div class="page-head page-header">
+    <div><span class="eyebrow">资源管理</span><h1>账号健康</h1><p class="page-subtitle">监控上游 AI 账号状态、剩余额度和最近检查结果。</p></div>
+    <div class="head-actions"><button class="button button-secondary" type="button" data-health-check-now>立即检查</button><button class="button button-primary" type="button" data-health-refresh><span aria-hidden="true">↻</span>刷新状态</button></div>
+  </div>
+
+  <section class="metric-grid metric-grid-four health-metrics-grid" aria-label="账号状态摘要">
+    <article class="metric-card status-metric success"><span class="metric-label">正常</span><strong>{{ health_counts.healthy|token_number }}</strong><small>检查通过</small></article>
+    <article class="metric-card status-metric warning"><span class="metric-label">警告</span><strong>{{ health_counts.warning|token_number }}</strong><small>超时、受限或额度用尽</small></article>
+    <article class="metric-card status-metric danger"><span class="metric-label">异常</span><strong>{{ health_counts.error|token_number }}</strong><small>认证、失效或其他错误</small></article>
+    <article class="metric-card status-metric disabled"><span class="metric-label">禁用</span><strong>{{ health_counts.disabled|token_number }}</strong><small>已停用账号</small></article>
+  </section>
+
+  <div class="health-groups">
+    {% for group in health_groups %}
+      <details class="panel instance-accordion" open>
+        <summary><div><span class="instance-dot" aria-hidden="true"></span><strong>上游账号池</strong><small>{{ group.accounts|length }} 个账号 · 当前运行状态</small></div><span class="accordion-chevron" aria-hidden="true">⌄</span></summary>
+        <div class="instance-content">
+          <div class="account-health-card-grid">
+            {% for account in group.accounts %}
+              {% set usage = group.usage_by_index.get(account.account_index) %}
+              {% set remaining_percent = [100 - usage.primary_used_percent, 0]|max if usage and usage.primary_used_percent is not none else none %}
+              {% set account_display = account_display_by_index.get(account.account_index, account.account_index) %}
+              {% set period = account_period_usage.get((group.id, account.account_index)) %}
+              {% set current_cycle = current_quota_cycles.get((account.account_index, 'primary')) %}
+              {% set severity = 'healthy' if account.status == 'healthy' else ('disabled' if account.status == 'disabled' else ('warning' if account.status in ['timeout', 'rate_limited', 'quota_exhausted'] else 'error')) %}
+              <article class="account-health-card account-health-{{ severity }}">
+                <header class="account-health-card-head">
+                  <div class="account-health-identity">
+                    <span class="account-health-status-dot" aria-hidden="true"></span>
+                    <div><strong title="{{ account_display }}">{{ account_display }}</strong><small title="{{ account.account_name }}">{{ account.account_name }}</small></div>
+                  </div>
+                  <span class="badge status-badge status-{{ account.status }}"><i aria-hidden="true"></i>{{ health_status_labels.get(account.status, '出错') }}</span>
+                </header>
+
+                <div class="account-health-quota">
+                  <div class="account-health-quota-main">
+                    <span>主额度</span>
+                    {% if remaining_percent is not none %}
+                      <strong>剩余 {{ "%.1f"|format(remaining_percent) }}%</strong>
+                      <div class="quota-progress {{ 'danger' if remaining_percent < 20 else ('warning' if remaining_percent < 50 else '') }}"><i style="width: {{ [remaining_percent, 100]|min }}%"></i></div>
+                    {% else %}
+                      <strong>额度未提供</strong><small>本次响应没有额度字段</small>
+                    {% endif %}
+                  </div>
+                  <a class="account-cycle-trigger" href="/accounts?quota_auth_index={{ account.account_index }}&show_quota_cycles=1" data-quota-cycle-open>
+                    <span>当前重置周期</span><strong>查看周期用量与费用</strong>
+                    <small>{% if current_cycle %}当前周期始于 {{ current_cycle.cycle_started_at.astimezone(timezone).strftime('%m-%d %H:%M') }}{% else %}正在建立周期记录{% endif %}</small>
+                  </a>
+                </div>
+
+                <div class="account-period-grid">
+                  <div class="account-period-block today"><span>今日</span><strong>{{ period.today_tokens|token_number if period else '—' }} Token</strong><small>{{ period.today_requests|token_number if period else '—' }} 次请求 · {{ period.today_cost_usd|usd if period else '—' }}</small></div>
+                  <div class="account-period-block week"><span>本周</span><strong>{{ period.week_tokens|token_number if period else '—' }} Token</strong><small>{{ period.week_requests|token_number if period else '—' }} 次请求 · {{ period.week_cost_usd|usd if period else '—' }}</small></div>
+                  <div class="account-period-block month"><span>本月</span><strong>{{ period.month_tokens|token_number if period else '—' }} Token</strong><small>{{ period.month_requests|token_number if period else '—' }} 次请求 · {{ period.month_cost_usd|usd if period else '—' }}</small></div>
+                </div>
+
+                <div class="account-health-meta-grid">
+                  <div><span>响应延迟</span><strong>{{ account.latency_ms if account.latency_ms is not none else '—' }} ms</strong></div>
+                  <div><span>检查结果</span><strong>成功 {{ account.success_count|token_number }} · 失败 {{ account.failed_count|token_number }}</strong></div>
+                  <div><span>下次重置</span><strong>{% if usage and usage.primary_reset_at %}{{ usage.primary_reset_at.astimezone(timezone).strftime('%m-%d %H:%M') }}{% elif account.reset_at %}{{ account.reset_at.astimezone(timezone).strftime('%m-%d %H:%M') }}{% else %}未提供{% endif %}</strong></div>
+                  <div><span>最近检查</span><strong>{{ account.last_check_time.astimezone(timezone).strftime('%m-%d %H:%M:%S') }}</strong></div>
+                </div>
+
+                {% if account.error_message %}<p class="account-health-error" title="{{ account.error_message }}">{{ account.error_message }}</p>{% endif %}
+                <footer class="account-health-actions">
+                  <button type="button" class="copy-inline account-copy-button" data-copy-value="{{ account_display }}">复制账号 Key</button>
+                  {% if account.error_message %}<button type="button" class="copy-inline" data-account-error="{{ account.error_message }}">错误详情</button>{% endif %}
+                </footer>
+              </article>
+            {% else %}
+              <div class="empty-state"><span class="empty-icon">◇</span><strong>暂无检查记录</strong><p>点击“立即检查”开始采集账号状态。</p></div>
+            {% endfor %}
+          </div>
+        </div>
+      </details>
+    {% endfor %}
+  </div>
+
+  {% if archived_accounts %}
+    <details class="panel archived-account-pool">
+      <summary><div><span class="archive-pool-icon" aria-hidden="true">□</span><strong>归档账号池</strong><small>{{ archived_accounts|length }} 个已从当前上游账号池移除的账号 · 历史数据继续保留</small></div><span class="accordion-chevron" aria-hidden="true">⌄</span></summary>
+      <div class="archived-account-content">
+        <div class="archived-account-grid">
+          {% for account in archived_accounts %}
+            <article class="archived-account-card">
+              <header><div><strong title="{{ account.account_name }}">{{ account.account_name }}</strong><small>账号历史已按来源合并</small></div><span class="archive-badge">已归档</span></header>
+              <div class="archived-account-stats"><span><small>重置周期</small><strong>{{ account.cycle_count|token_number }}</strong></span><span><small>请求</small><strong>{{ account.requests|token_number }}</strong></span><span><small>总 Token</small><strong>{{ account.total_tokens|token_number }}</strong></span><span><small>估算费用</small><strong>{{ account.estimated_cost_usd|usd }}</strong></span></div>
+              <div class="archived-account-meta"><span>最后活动 {{ account.last_seen_at.astimezone(timezone).strftime('%Y-%m-%d %H:%M:%S') }}</span>{% if account.last_status %}<span>最后状态 {{ health_status_labels.get(account.last_status, account.last_status) }}</span>{% endif %}</div>
+              <footer><a href="/accounts?quota_auth_index={{ account.account_index }}&show_quota_cycles=1">查看重置周期</a></footer>
+            </article>
+          {% endfor %}
+        </div>
+      </div>
+    </details>
+  {% endif %}
+
+  <dialog id="account-error-dialog" class="drawer" aria-labelledby="account-error-title"><div class="drawer-layout"><div class="drawer-head"><div><span class="eyebrow">健康详情</span><h2 id="account-error-title">账号错误信息</h2></div><button class="icon-button" type="button" data-close-account-error aria-label="关闭">×</button></div><div class="drawer-body"><div class="error-detail-box"><span class="anomaly-mark">!</span><p id="account-error-message"></p></div></div></div></dialog>
+
+  <dialog id="account-quota-cycle-dialog" class="drawer drawer-wide quota-cycle-drawer" aria-labelledby="account-quota-cycle-title">
+    <div class="drawer-layout">
+      <div class="drawer-head"><div><span class="eyebrow">额度历史</span><h2 id="account-quota-cycle-title">重置周期使用情况</h2></div><button class="icon-button" type="button" data-close-quota-cycle aria-label="关闭">×</button></div>
+      <div class="drawer-body">
+        <p class="quota-cycle-intro">同一邮箱或账号来源的历史索引已合并。优先根据下次重置时间整体向后推进判断新周期；早期明细已清理的用量会计入“历史未分周期”。</p>
+        <form class="filter-bar quota-cycle-filter" method="get" action="/accounts">
+          <input type="hidden" name="quota_page" value="1"><input type="hidden" name="show_quota_cycles" value="1">
+          <label class="filter-field"><span>账号</span><select name="quota_auth_index"><option value="">全部账号</option>{% for index, label in quota_account_choices %}<option value="{{ index }}" {% if quota_auth_index == index %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+          <label class="filter-field"><span>每页</span><select name="quota_page_size">{% for size in (10, 25, 50, 100) %}<option value="{{ size }}" {% if quota_page_size == size %}selected{% endif %}>{{ size }} 条</option>{% endfor %}</select></label>
+          <div class="filter-actions"><button class="button button-primary" type="submit">查询</button><a class="button button-secondary" href="/accounts?show_quota_cycles=1">全部账号</a></div>
+        </form>
+
+        <div class="quota-cycle-list">
+      {% for cycle in quota_cycle_page.items %}
+        {% set cycle_display = account_display_by_index.get(cycle.auth_index, cycle.account_source or cycle.auth_index) %}
+        {% set used_percent = cycle.last_used_percent %}
+        {% set cycle_historical = cycle.quota_window == 'historical' %}
+        {% set cycle_archived = cycle.auth_index in archived_account_indexes %}
+        {% set cycle_current = cycle.is_open and not cycle_archived and not cycle_historical %}
+        <article class="quota-cycle-card {{ 'is-current' if cycle_current else ('is-archived' if cycle_archived else 'is-history') }}">
+          <header>
+            <div><strong title="{{ cycle_display }}">{{ cycle_display }}</strong><small>{{ '早期明细清理前的账号汇总' if cycle_historical else '账号来源合并周期' }}</small></div>
+            <span class="quota-cycle-state {{ 'current' if cycle_current else ('archived' if cycle_archived else 'closed') }}">{{ '历史未分周期' if cycle_historical else ('当前周期' if cycle_current else ('归档周期' if cycle_archived else '历史周期')) }}</span>
+          </header>
+          <div class="quota-cycle-time">
+            <div><span>{{ '历史覆盖开始' if cycle_historical else '周期开始' }}</span><strong>{{ cycle.cycle_started_at.astimezone(timezone).strftime('%Y-%m-%d %H:%M:%S') }}</strong></div>
+            <div><span>{{ '历史覆盖结束' if cycle_historical else ('最近活动' if cycle_current else ('最后活动' if cycle_archived else '周期结束')) }}</span><strong>{{ (cycle.last_activity_at if cycle.is_open else cycle.cycle_ended_at).astimezone(timezone).strftime('%Y-%m-%d %H:%M:%S') if cycle.is_open or cycle.cycle_ended_at else '—' }}</strong></div>
+            <div><span>上游报告重置</span><strong>{{ '不适用' if cycle_historical else (cycle.reported_reset_at.astimezone(timezone).strftime('%Y-%m-%d %H:%M') if cycle.reported_reset_at else '未提供') }}</strong></div>
+          </div>
+          {% if not cycle_historical %}<div class="quota-cycle-usage">
+            <div class="quota-cycle-progress-copy"><span>观测用量</span><strong>{{ "%.1f"|format(used_percent) ~ '%' if used_percent is not none else '未观测' }}</strong><small>峰值 {{ "%.1f"|format(cycle.peak_used_percent) ~ '%' if cycle.peak_used_percent is not none else '—' }} · 周期增量 {{ "%.1f"|format(cycle.observed_used_increase) ~ '%' if cycle.observed_used_increase is not none else '—' }}</small></div>
+            <div class="quota-used-progress"><i style="width: {{ [used_percent, 100]|min if used_percent is not none else 0 }}%"></i></div>
+          </div>{% endif %}
+          <div class="quota-cycle-stats"><div><span>请求</span><strong>{{ cycle.requests|token_number }}</strong></div><div><span>输入</span><strong>{{ cycle.input_tokens|token_number }}</strong></div><div><span>缓存输入</span><strong>{{ cycle.cached_input_tokens|token_number }}</strong></div><div><span>缓存命中比例</span><strong class="cache-ratio-value">{{ cycle.cached_input_tokens|cache_percent(cycle.input_tokens) }}</strong></div><div><span>输出</span><strong>{{ cycle.output_tokens|token_number }}</strong></div><div><span>总 Token</span><strong>{{ cycle.total_tokens|token_number }}</strong></div><div class="quota-cycle-cost"><span>估算费用</span><strong>{{ cycle.estimated_cost_usd|usd }}</strong></div></div>
+          <details class="quota-cycle-model-detail" open>
+            <summary><span>周期内模型用量</span><strong>{{ cycle.models|length }} 个模型</strong><i aria-hidden="true">⌄</i></summary>
+            <div class="quota-cycle-model-list">
+              {% for model in cycle.models %}
+                <article class="quota-cycle-model-card">
+                  <div class="quota-cycle-model-heading"><div><strong>{{ model.model }}</strong><small>{{ model.requests|token_number }} 次请求</small></div><div class="quota-cycle-model-highlights"><span><small>Token 使用比例</small><strong class="quota-model-percent">{{ "%.1f"|format(model.percent) }}%</strong></span><span><small>模型使用费用</small><strong class="quota-model-cost">{{ model.estimated_cost_usd|usd }}</strong></span></div></div>
+                  <div class="quota-cycle-model-progress" aria-label="{{ model.model }} Token 使用比例 {{ '%.1f'|format(model.percent) }}%"><i style="width: {{ [model.percent, 100]|min }}%"></i></div>
+                  <div class="quota-cycle-model-tokens"><span><small>输入</small><strong>{{ model.input_tokens|token_number }}</strong></span><span><small>缓存输入</small><strong>{{ model.cached_input_tokens|token_number }}</strong></span><span><small>缓存命中比例</small><strong class="cache-ratio-value">{{ model.cached_input_tokens|cache_percent(model.input_tokens) }}</strong></span><span><small>输出</small><strong>{{ model.output_tokens|token_number }}</strong></span><span><small>总 Token</small><strong>{{ model.total_tokens|token_number }}</strong></span></div>
+                </article>
+              {% else %}
+                <div class="empty">暂无模型明细</div>
+              {% endfor %}
+            </div>
+          </details>
+          <footer><span>周期依据：{{ quota_reason_labels.get(cycle.start_reason, cycle.start_reason) }}</span><span class="quota-confidence quota-confidence-{{ cycle.reset_confidence }}">{{ quota_confidence_labels.get(cycle.reset_confidence, cycle.reset_confidence) }}</span></footer>
+        </article>
+      {% else %}
+        <div class="empty-state"><span class="empty-icon">◇</span><strong>暂无重置周期记录</strong><p>新用量进入增量汇总后，会自动建立当前周期并持续保留历史。</p></div>
+      {% endfor %}
+        </div>
+        <div class="pagination" data-total-pages="{{ quota_total_pages }}">{% set quota_prev_page = quota_cycle_page.page - 1 %}{% set quota_next_page = quota_cycle_page.page + 1 %}<span class="muted">共 {{ quota_cycle_page.total|token_number }} 个周期，第 {{ quota_cycle_page.page }} / {{ quota_total_pages }} 页</span>{% if quota_cycle_page.page > 1 %}<a href="?quota_auth_index={{ quota_auth_index or '' }}&quota_page_size={{ quota_page_size }}&quota_page={{ quota_prev_page }}&show_quota_cycles=1">上一页</a>{% endif %}{% if quota_cycle_page.page < quota_total_pages %}<a href="?quota_auth_index={{ quota_auth_index or '' }}&quota_page_size={{ quota_page_size }}&quota_page={{ quota_next_page }}&show_quota_cycles=1">下一页</a>{% endif %}</div>
+      </div>
+    </div>
+  </dialog>
+
+  <section class="panel table-panel">
+    <div class="section-head"><div><span class="eyebrow">历史统计</span><h2>账号模型用量</h2><p class="muted">从管理员视角查看账号历史产出、成本、活跃时间和模型集中度；实时额度请以上方账号池为准。</p></div></div>
+    <form class="filter-bar compact-filter" method="get" data-account-usage-filter>
+      <input type="hidden" name="page" value="1">
+      <label class="filter-field"><span>账号</span><select name="auth_index"><option value="">全部账号</option>{% for account in usage_account_choices %}<option value="{{ account.auth_index }}" {% if auth_index == account.auth_index %}selected{% endif %}>{{ account.account_source or '未知来源' }}（{{ account.auth_index }}）</option>{% endfor %}</select></label>
+      <label class="filter-field"><span>开始时间</span><input type="datetime-local" step="1" name="start" value="{{ start_input }}"></label><label class="filter-field"><span>结束时间</span><input type="datetime-local" step="1" name="end" value="{{ end_input }}"></label>
+      <div class="filter-actions"><button class="button button-primary" type="submit">查询</button><button class="button button-secondary" type="button" data-account-usage-reset>重置</button></div>
+    </form>
+    <div class="account-usage-list" data-account-usage-results aria-live="polite">{% include "_account_usage_list.html" %}</div>
+  </section>
+
+{% endblock %}

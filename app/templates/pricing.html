@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}模型价格 · CLIProxyAPI{% endblock %}
+{% block content %}
+  <div class="page-head page-header">
+    <div>
+      <span class="eyebrow">资源管理</span>
+      <h1>模型价格</h1>
+      <p class="page-subtitle">基础价格统一为每 1M Tokens；费用估算已包含 2026 年 8 月长上下文阶梯计费。</p>
+    </div>
+    <div class="head-actions">
+      {% if admin_view %}<button class="button button-primary" type="button" data-price-add>添加模型价格</button>{% endif %}
+      <a class="button button-secondary" href="{{ source_url }}" target="_blank" rel="noreferrer">OpenAI 官方价格 <span aria-hidden="true">↗</span></a>
+      <a class="button button-secondary" href="{{ kimi_source_url }}" target="_blank" rel="noreferrer">Kimi 官方价格 <span aria-hidden="true">↗</span></a>
+    </div>
+  </div>
+
+  <section class="panel pricing-policy-card">
+    <div class="section-head"><div><span class="eyebrow">2026-08 生效</span><h2>长上下文计费规则</h2><p class="muted">按单次请求判断，不会把多个小请求合并后误触发。</p></div><span class="status-badge warning">输入 &gt; 272,000</span></div>
+    <div class="pricing-policy-grid">
+      <div><small>触发阈值</small><strong>272,000 输入 Token</strong><span>超过 1 Token 即整单加价</span></div>
+      <div><small>输入价格</small><strong>基础价 ×2</strong><span>缓存读取也按对应缓存价 ×2</span></div>
+      <div><small>输出价格</small><strong>基础价 ×1.5</strong><span>本次请求全部输出 Token</span></div>
+      <div><small>缓存写入</small><strong>基础输入价 ×1.25</strong><span>当前上游日志未单列写入 Token，暂不重复估算</span></div>
+    </div>
+  </section>
+
+  <section class="panel table-panel pricing-panel" data-pricing-table>
+    <div class="section-head">
+      <div><span class="eyebrow">价格目录</span><h2>模型单价</h2><p class="muted">输入、缓存输入、输出保持固定顺序</p></div>
+      <a class="text-link" href="{{ models_url }}" target="_blank" rel="noreferrer">模型文档 ↗</a>
+    </div>
+    <div class="filter-bar inline-filter">
+      <label class="filter-field filter-search"><span>模型名称</span><input type="search" placeholder="搜索模型" data-pricing-search></label>
+      <label class="filter-field"><span>模型系列</span><select data-pricing-family><option value="">全部系列</option><option value="gpt-5">GPT-5</option><option value="gpt-4">GPT-4</option><option value="o">o 系列</option><option value="codex">Codex</option><option value="image">图像模型</option><option value="kimi">Kimi</option><option value="custom">自定义</option></select></label>
+    </div>
+    <div class="table-wrap data-table-wrap">
+      <table class="data-table pricing-table">
+        <thead>
+          <tr>
+            <th class="sticky-left">模型</th>
+            <th class="numeric">输入 / 1M Tokens</th>
+            <th class="numeric">缓存输入 / 1M Tokens</th>
+            <th class="numeric">输出 / 1M Tokens</th>
+            <th>来源</th>
+            {% if admin_view %}<th class="sticky-action">操作</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for price in prices %}
+          {% set is_custom = price.model|lower in custom_models %}
+          <tr data-pricing-row data-model="{{ (price.model ~ (' custom' if is_custom else ''))|lower }}">
+            <td class="sticky-left"><strong>{{ price.model }}</strong>{% if is_custom %} <span class="custom-badge">自定义</span>{% endif %}</td>
+            <td class="numeric">{{ price.input_per_million|usd if price.input_per_million is not none else '—' }}</td>
+            <td class="numeric">{{ price.cached_input_per_million|usd if price.cached_input_per_million is not none else '—' }}</td>
+            <td class="numeric">{{ price.output_per_million|usd if price.output_per_million is not none else '—' }}</td>
+            <td><span class="source-label">{{ price.source }}</span></td>
+            {% if admin_view %}
+            <td class="sticky-action">
+              <div class="dropdown">
+                <button class="icon-button more-button" type="button" data-dropdown-toggle aria-label="更多操作" title="更多操作">•••</button>
+                <div class="dropdown-menu" hidden>
+                  <button type="button" data-price-edit data-model="{{ price.model }}" data-input="{{ price.input_per_million }}" data-cached="{{ price.cached_input_per_million if price.cached_input_per_million is not none else '' }}" data-output="{{ price.output_per_million }}" data-source="{{ price.source }}">编辑价格</button>
+                  {% if is_custom %}<button class="danger-text" type="button" data-price-delete="{{ price.model }}">删除自定义价格</button>{% endif %}
+                </div>
+              </div>
+            </td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="empty-state pricing-empty" hidden><span class="empty-icon">⌕</span><strong>没有匹配的模型</strong><p>调整名称或系列筛选。</p></div>
+    </div>
+  </section>
+
+  {% if admin_view %}
+  <dialog id="price-dialog" class="dialog price-dialog" aria-labelledby="price-dialog-title">
+    <form class="price-form" data-price-form novalidate>
+      <div class="price-form-head">
+        <div><span class="eyebrow">价格管理</span><h2 id="price-dialog-title">添加模型价格</h2></div>
+        <button class="icon-button" type="button" data-price-cancel aria-label="关闭" title="关闭">×</button>
+      </div>
+      <label class="filter-field"><span>模型名称</span><input type="text" name="model" required maxlength="255" placeholder="例如 kimi-k2-thinking" autocomplete="off"></label>
+      <div class="price-form-grid">
+        <label class="filter-field"><span>输入 ($/1M)</span><input type="number" name="input_per_million" required min="0" step="0.000001" inputmode="decimal" placeholder="0.60"></label>
+        <label class="filter-field"><span>缓存输入 ($/1M)</span><input type="number" name="cached_input_per_million" min="0" step="0.000001" inputmode="decimal" placeholder="可选"></label>
+        <label class="filter-field"><span>输出 ($/1M)</span><input type="number" name="output_per_million" required min="0" step="0.000001" inputmode="decimal" placeholder="2.50"></label>
+      </div>
+      <label class="filter-field"><span>来源标注</span><input type="text" name="source" maxlength="120" placeholder="可选，默认：自定义" autocomplete="off"></label>
+      <p class="form-message" data-price-form-message role="alert"></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" type="button" data-price-cancel>取消</button>
+        <button class="button button-primary" type="submit" data-price-submit>保存价格</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
+{% endblock %}
